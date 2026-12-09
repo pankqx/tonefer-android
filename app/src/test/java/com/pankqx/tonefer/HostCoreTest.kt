@@ -43,6 +43,8 @@ class HostCoreTest {
     private fun call(method: String, path: String, body: ByteArray? = null, auth: Boolean = true): Pair<Int, ByteArray> {
         val c = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
         c.requestMethod = method
+        // A fresh connection every call: a kept-alive one can still reach the previous test's host (other key → 401).
+        c.setRequestProperty("Connection", "close")
         if (auth) c.setRequestProperty("X-Tonefer-Token", token)
         if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body) } }
         val code = c.responseCode
