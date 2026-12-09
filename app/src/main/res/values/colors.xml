@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="paper">#FFFBFAF6</color>
-    <color name="desk">#FFE9E6DD</color>
-    <color name="ink">#FF141414</color>
+    <!-- "Moss": same values as the app's Tone palette (ui/theme/Theme.kt) -->
+    <color name="paper">#FFF5F8F3</color>
+    <color name="desk">#FFE9EFE6</color>
+    <color name="ink">#FF0F1914</color>
+    <color name="icon_bg">#FF1D3A2C</color>
 </resources>

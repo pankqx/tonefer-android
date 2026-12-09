@@ -453,10 +453,10 @@ private fun Reels(items: List<MediaItem>, start: Int, onClose: () -> Unit, onSen
                     Text(
                         SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault()).format(Date(current.time)) + " · " + Files.humanSize(current.size) +
                             if (current.folder.isNotEmpty()) " · ${current.folder}" else "",
-                        color = Color(0xFFD0CAC2), fontSize = ts(11.5f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = Color(0xFFC3CFC5), fontSize = ts(11.5f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text("${pager.currentPage + 1}/${items.size}", color = Color(0xFFD0CAC2), fontSize = ts(11.5f))
+                Text("${pager.currentPage + 1}/${items.size}", color = Color(0xFFC3CFC5), fontSize = ts(11.5f))
             }
             // right side actions, like reels
             Column(

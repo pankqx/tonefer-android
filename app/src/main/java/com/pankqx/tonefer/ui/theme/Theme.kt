@@ -24,7 +24,7 @@ import com.pankqx.tonefer.data.ThemeMode
 import com.pankqx.tonefer.data.Typeface
 import com.pankqx.tonefer.data.WindowStyle
 
-/** Tonefer's palette: paper, ink and a single status light. */
+/** Tonefer's palette ("Moss"): paper, ink and a single status light. Same values as the laptop app's tonefer.css. */
 data class Tone(
     val desk: Color,
     val paper: Color,
@@ -56,22 +56,22 @@ val PlexMono = FontFamily(
     Font(R.font.plex_mono_italic, FontWeight.Normal, FontStyle.Italic),
 )
 
-private val Light = Tone(
-    desk = Color(0xFFF0EFED), paper = Color(0xFFF7F6F4), ink = Color(0xFF262423),
-    muted = Color(0xFF77736D), soft = Color(0xFFE7E5E1),
-    mine = Color(0xFF279595), mineInk = Color(0xFFF7F6F4), mineMuted = Color(0xB8F7F6F4),
-    signal = Color(0xFF279595), danger = Color(0xFFE5533F), shadow = Color(0x33262423),
-    line = Color(0x2E262423), accent = Color(0xFF279595), accentInk = Color(0xFFF7F6F4),
-    accentSoft = Color(0x1F279595), sun = Color(0xFFFDD751), dark = false,
+private val Light = Tone( // "Moss" by day: sage paper, pine ink
+    desk = Color(0xFFE9EFE6), paper = Color(0xFFF5F8F3), ink = Color(0xFF16261E),
+    muted = Color(0xFF5B6F63), soft = Color(0xFFE0E8DC),
+    mine = Color(0xFF2F6B4F), mineInk = Color(0xFFF2F8F2), mineMuted = Color(0xBDF2F8F2),
+    signal = Color(0xFF2F6B4F), danger = Color(0xFFB0573E), shadow = Color(0x3316261E),
+    line = Color(0x2E16261E), accent = Color(0xFF2F6B4F), accentInk = Color(0xFFF2F8F2),
+    accentSoft = Color(0x1F2F6B4F), sun = Color(0xFFE3A646), dark = false,
 )
 
-private val Dark = Tone(
-    desk = Color(0xFF1B1A19), paper = Color(0xFF232120), ink = Color(0xFFE6E3DE),
-    muted = Color(0xFF9B968F), soft = Color(0xFF2C2A28),
-    mine = Color(0xFF1F4F4D), mineInk = Color(0xFFE6F1EF), mineMuted = Color(0x9EE6F1EF),
-    signal = Color(0xFF3AA9A6), danger = Color(0xFFF2765F), shadow = Color(0x66000000),
-    line = Color(0x24E6E3DE), accent = Color(0xFF3AA9A6), accentInk = Color(0xFF102221),
-    accentSoft = Color(0x243AA9A6), sun = Color(0xFFE9C95A), dark = true,
+private val Dark = Tone( // "Moss" after dark: forest night, moonlight ink, sage and lantern
+    desk = Color(0xFF0F1914), paper = Color(0xFF15221B), ink = Color(0xFFE5EDE2),
+    muted = Color(0xFF93A596), soft = Color(0xFF1C2B23),
+    mine = Color(0xFF2C5A44), mineInk = Color(0xFFEEF6F0), mineMuted = Color(0xA8EEF6F0),
+    signal = Color(0xFFA7CFA9), danger = Color(0xFFE8A48C), shadow = Color(0x66000000),
+    line = Color(0x24E5EDE2), accent = Color(0xFFA7CFA9), accentInk = Color(0xFF10201A),
+    accentSoft = Color(0x24A7CFA9), sun = Color(0xFFF2BB68), dark = true,
 )
 
 val LocalTone = staticCompositionLocalOf { Light }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.0 — December 2026
+
+- New "Moss" look, matching the laptop app and the website: sage paper and pine ink by day, forest night with moonlight text, sage and a warm lantern amber after dark
+- New app icon: moonlight arrows on deep pine
+- The page other phones open in Phone to phone uses the same colours
+
 ## 1.9.0 — November 2026
 
 - Phone to phone (menu → Phone to phone, or on the welcome screen): this phone shows a QR code, and any other phone, iPhone included, scans it with its camera and opens Tonefer in its browser. Notes, photos, files and whole folders go straight between the two phones over the hotspot, encrypted, with no laptop and no app on the other phone
