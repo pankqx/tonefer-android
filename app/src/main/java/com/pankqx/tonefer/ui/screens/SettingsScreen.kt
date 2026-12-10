@@ -37,6 +37,7 @@ import com.pankqx.tonefer.data.AppSettings
 import com.pankqx.tonefer.data.Backdrop
 import com.pankqx.tonefer.data.ImageQuality
 import com.pankqx.tonefer.data.TextSize
+import com.pankqx.tonefer.data.Palette
 import com.pankqx.tonefer.data.ThemeMode
 import com.pankqx.tonefer.data.Typeface
 import com.pankqx.tonefer.data.WindowStyle
@@ -95,6 +96,9 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
     SubScreen("Settings", onBack) {
         RetroWindow("Appearance", Modifier.fillMaxWidth()) {
             ChoiceRow("Theme", ThemeMode.entries.map { it to it.label }, s.theme, { v -> set { it.copy(theme = v) } })
+            DashedDivider()
+            ChoiceRow("Colours", Palette.entries.map { it to it.label }, s.palette, { v -> set { it.copy(palette = v) } },
+                subtitle = "Moss, Klein or Dusk, in light and dark")
             DashedDivider()
             ChoiceRow("Text size", TextSize.entries.map { it to it.label }, s.textSize, { v -> set { it.copy(textSize = v) } })
             DashedDivider()

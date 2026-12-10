@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.0 — December 2026
+
+- Pick your colours: Settings → Appearance → *Colours* offers **Moss**, **Klein** (ultramarine and marigold) and **Dusk** (plum, lilac and apricot), each in light and dark
+- The Phone to phone page has the same choice under **?** → *Colours*
+
 ## 1.10.0 — December 2026
 
 - New "Moss" look, matching the laptop app and the website: sage paper and pine ink by day, forest night with moonlight text, sage and a warm lantern amber after dark

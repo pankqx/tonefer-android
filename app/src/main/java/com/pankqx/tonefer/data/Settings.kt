@@ -18,6 +18,9 @@ import kotlinx.coroutines.runBlocking
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
+/** Colour themes, each with a light and a dark version (ui/theme/Theme.kt). Same names as the laptop app and the website. */
+enum class Palette(val label: String) { MOSS("Moss"), KLEIN("Klein"), DUSK("Dusk") }
+
 enum class TextSize(val label: String, val scale: Float) {
     SMALL("Small", 0.9f), MEDIUM("Medium", 1f), LARGE("Large", 1.15f)
 }
@@ -35,6 +38,7 @@ enum class ImageQuality(val label: String, val maxSide: Int?) {
 /** Everything the user can customise, plus the pairing with their laptop. */
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    val palette: Palette = Palette.MOSS,
     val textSize: TextSize = TextSize.MEDIUM,
     val typeface: Typeface = Typeface.MONO,
     val backdrop: Backdrop = Backdrop.PLAIN,
@@ -59,6 +63,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
 
     private object K {
         val theme = stringPreferencesKey("theme")
+        val palette = stringPreferencesKey("palette")
         val textSize = stringPreferencesKey("text_size")
         val typeface = stringPreferencesKey("typeface")
         val backdrop = stringPreferencesKey("backdrop")
@@ -88,6 +93,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val host = p[K.host]
         return AppSettings(
             theme = p.enum(K.theme, d.theme),
+            palette = p.enum(K.palette, d.palette),
             textSize = p.enum(K.textSize, d.textSize),
             typeface = p.enum(K.typeface, d.typeface),
             backdrop = p.enum(K.backdrop, d.backdrop),
@@ -119,6 +125,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         ds.edit { p ->
             val s = transform(read(p))
             p[K.theme] = s.theme.name
+            p[K.palette] = s.palette.name
             p[K.textSize] = s.textSize.name
             p[K.typeface] = s.typeface.name
             p[K.backdrop] = s.backdrop.name
@@ -147,7 +154,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
 
     suspend fun resetAppearance() = update {
         val d = AppSettings()
-        it.copy(theme = d.theme, textSize = d.textSize, typeface = d.typeface,
+        it.copy(theme = d.theme, palette = d.palette, textSize = d.textSize, typeface = d.typeface,
             backdrop = d.backdrop, windowStyle = d.windowStyle)
     }
 }

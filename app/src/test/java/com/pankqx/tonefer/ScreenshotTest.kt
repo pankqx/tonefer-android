@@ -10,6 +10,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.pankqx.tonefer.data.AppSettings
 import com.pankqx.tonefer.data.Item
 import com.pankqx.tonefer.data.Pairing
+import com.pankqx.tonefer.data.Palette
 import com.pankqx.tonefer.data.ThemeMode
 import com.pankqx.tonefer.data.Typeface
 import com.pankqx.tonefer.data.WindowStyle
@@ -70,6 +71,30 @@ class ScreenshotTest {
         pair()
         app.client.preview(sample, Conn.Online("10.42.0.15", "dell-g15"))
         shot("03-home-dark", app.settings.current.copy(theme = ThemeMode.DARK)) { HomeScreen(app, {}, {}, {}) }
+    }
+
+    @Test fun homeKlein() {
+        pair()
+        app.client.preview(sample, Conn.Online("10.42.0.15", "dell-g15"))
+        shot("13-home-klein", app.settings.current.copy(palette = Palette.KLEIN)) { HomeScreen(app, {}, {}, {}) }
+    }
+
+    @Test fun homeKleinDark() {
+        pair()
+        app.client.preview(sample, Conn.Online("10.42.0.15", "dell-g15"))
+        shot("14-home-klein-dark", app.settings.current.copy(palette = Palette.KLEIN, theme = ThemeMode.DARK)) { HomeScreen(app, {}, {}, {}) }
+    }
+
+    @Test fun homeDusk() {
+        pair()
+        app.client.preview(sample, Conn.Online("10.42.0.15", "dell-g15"))
+        shot("15-home-dusk", app.settings.current.copy(palette = Palette.DUSK)) { HomeScreen(app, {}, {}, {}) }
+    }
+
+    @Test fun homeDuskDark() {
+        pair()
+        app.client.preview(sample, Conn.Online("10.42.0.15", "dell-g15"))
+        shot("16-home-dusk-dark", app.settings.current.copy(palette = Palette.DUSK, theme = ThemeMode.DARK)) { HomeScreen(app, {}, {}, {}) }
     }
 
     @Test fun homeOffline() {
