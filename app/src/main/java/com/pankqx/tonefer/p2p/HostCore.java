@@ -45,7 +45,9 @@ import java.util.zip.ZipOutputStream;
  * (tonefer/docs/PROTOCOL.md): WebSocket for live notes, chunked uploads, framed downloads,
  * folders as zip. Plain Java with no Android imports, so it can be run and tested anywhere.
  *
- * One session = one random 32-byte key, handed over in the QR code's #fragment.
+ * The room has one 32-byte key, handed over in the QR code's #fragment; every phone that scans it
+ * joins the room. A guest code is a separate key: that phone only shares a private chat with
+ * this one. Items can be sent to everyone in a session or privately to one phone ("to").
  */
 public final class HostCore {
 
@@ -54,6 +56,8 @@ public final class HostCore {
         void onItem(Item item);
         void onDeleted(String id);
         void onGuests(int connected);
+        /** Who is connected right now, across the room and guest codes. */
+        default void onPeers(List<Peer> peers) { }
         /** A transfer moved. total may be 0 when unknown. */
         void onProgress(String id, String label, String name, long done, long total, double bytesPerSecond);
         void onProgressDone(String id);
@@ -70,6 +74,33 @@ public final class HostCore {
         default boolean available() { return true; }
     }
 
+    /** Turns a saved reference (see {@link #sendSource}) back into bytes after a restart. */
+    public interface Resolver {
+        Source resolve(String ref);
+    }
+
+    /** A phone that is connected and told us its name. */
+    public static final class Peer {
+        public final String id, name, session, sessionName;
+        Peer(String id, String name, String session, String sessionName) {
+            this.id = id; this.name = name; this.session = session; this.sessionName = sessionName;
+        }
+    }
+
+    /** The room (id null) or one guest code. */
+    public static final class Session {
+        public final String id, name;
+        public final long expires;   // ms; 0 = never
+        volatile byte[] key;
+        volatile String token;
+        Session(String id, String name, byte[] key, long expires) {
+            this.id = id; this.name = name; this.expires = expires; setKey(key);
+        }
+        void setKey(byte[] k) { key = k; token = tokenFor(k); }
+        public String keyB64Url() { return Base64.getUrlEncoder().withoutPadding().encodeToString(key); }
+        boolean live() { return expires == 0 || expires > System.currentTimeMillis(); }
+    }
+
     private static Source fileSource(File f) {
         return new Source() {
             public InputStream open() throws IOException { return new FileInputStream(f); }
@@ -83,19 +114,24 @@ public final class HostCore {
         public final int files;
         /** Received files: where they were saved. Null for notes and for files this phone offers. */
         public final File file;
+        /** Sender's device id ("host" = this phone), their name, a private recipient, the guest code. */
+        public final String from, by, to, session;
+        /** How to find the bytes of a file this phone offered, after a restart (see Resolver). */
+        final String ref;
         final Source source;
 
-        Item(String id, String kind, String origin, String text, String name, String mime, long size, int files, File file) {
-            this(id, kind, origin, text, name, mime, size, files, file, file == null ? null : fileSource(file));
-        }
-
-        Item(String id, String kind, String origin, String text, String name, String mime, long size, int files, File file, Source source) {
+        Item(String id, String kind, String origin, String text, String name, String mime, long size, int files,
+             File file, Source source, String ref, String from, String by, String to, String session, long ts) {
             this.id = id; this.kind = kind; this.origin = origin; this.text = text; this.name = name; this.mime = mime;
-            this.size = size; this.files = files; this.file = file; this.source = source; this.ts = System.currentTimeMillis();
+            this.size = size; this.files = files; this.file = file;
+            this.source = source != null ? source : file == null ? null : fileSource(file);
+            this.ref = ref; this.from = from; this.by = by; this.to = to; this.session = session;
+            this.ts = ts > 0 ? ts : System.currentTimeMillis();
         }
 
         public boolean isText() { return "text".equals(kind); }
         public boolean fromGuest() { return "phone".equals(origin); }
+        public boolean isPrivate() { return to != null; }
 
         String json() {
             StringBuilder b = new StringBuilder("{");
@@ -105,6 +141,19 @@ public final class HostCore {
             if (name != null) b.append(",\"name\":").append(Json.quote(name)).append(",\"size\":").append(size);
             if (mime != null) b.append(",\"mime\":").append(Json.quote(mime));
             if (files > 0) b.append(",\"files\":").append(files);
+            if (from != null) b.append(",\"from\":").append(Json.quote(from));
+            if (by != null) b.append(",\"by\":").append(Json.quote(by));
+            if (to != null) b.append(",\"to\":").append(Json.quote(to));
+            if (session != null) b.append(",\"session\":").append(Json.quote(session));
+            return b.append('}').toString();
+        }
+
+        /** json() plus where the bytes live, for history.json. */
+        String saved() {
+            String j = json();
+            StringBuilder b = new StringBuilder(j.substring(0, j.length() - 1));
+            if (file != null) b.append(",\"path\":").append(Json.quote(file.getAbsolutePath()));
+            if (ref != null) b.append(",\"ref\":").append(Json.quote(ref));
             return b.append('}').toString();
         }
     }
@@ -123,10 +172,13 @@ public final class HostCore {
     private final File dir;
     private final Assets assets;
     private final Listener listener;
-    private final String hostName;
+    private volatile String hostName;
+    private final Resolver resolver;
     private final SecureRandom random = new SecureRandom();
-    private volatile byte[] key;
-    private volatile String token;
+    private final Session room;
+    private final Map<String, Session> guests = new ConcurrentHashMap<>();
+    private volatile boolean keepHistory = true;
+    private volatile boolean guestsMayDelete = true;
 
     private ServerSocket server;
     private ExecutorService pool;
@@ -138,11 +190,28 @@ public final class HostCore {
     private final Map<String, byte[]> assetCache = new ConcurrentHashMap<>();
 
     public HostCore(File dir, Assets assets, Listener listener, String hostName) {
+        this(dir, assets, listener, hostName, null, null);
+    }
+
+    /**
+     * @param roomKey  the room's key from last time (so phones reconnect without scanning), or null for a new one
+     * @param resolver finds files this phone offered before a restart; null = they are forgotten
+     */
+    public HostCore(File dir, Assets assets, Listener listener, String hostName, byte[] roomKey, Resolver resolver) {
         this.dir = dir;
         this.assets = assets;
         this.listener = listener;
         this.hostName = hostName;
-        newKey();
+        this.resolver = resolver;
+        this.room = new Session(null, "Room", roomKey != null && roomKey.length == SecretBox.KEY_BYTES ? roomKey : randomKey(), 0);
+        dir.mkdirs();
+        load();
+    }
+
+    private byte[] randomKey() {
+        byte[] k = new byte[SecretBox.KEY_BYTES];
+        random.nextBytes(k);
+        return k;
     }
 
     // ---------------------------------------------------------------- public API
@@ -187,46 +256,135 @@ public final class HostCore {
         zips.clear();
         uploads.clear();
         listener.onGuests(0);
+        listener.onPeers(new ArrayList<>());
     }
 
     public boolean isRunning() { return running; }
     public int port() { ServerSocket s = server; return s == null ? 0 : s.getLocalPort(); }
 
-    /** The key in the form the QR link carries (#k=...). */
-    public String keyB64Url() {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(key);
+    /** The room key in the form the QR link carries (#k=...). */
+    public String keyB64Url() { return room.keyB64Url(); }
+    public byte[] roomKey() { return room.key.clone(); }
+
+    /** A fresh room key: every phone in the room is cut off and must scan the new code. */
+    public synchronized void newKey() {
+        room.setKey(randomKey());
+        for (Ws w : sockets) if (w.session == room) { w.close(4001, "new code"); sockets.remove(w); }
+        peersChanged(room);
     }
 
-    /** A fresh key: everyone connected is cut off and must scan the new code. */
-    public synchronized void newKey() {
-        byte[] k = new byte[SecretBox.KEY_BYTES];
-        random.nextBytes(k);
-        key = k;
-        token = tokenFor(k);
-        for (Ws w : sockets) w.close(4001, "new code");
-        sockets.clear();
-        if (listener != null) listener.onGuests(0);
+    public void setHostName(String name) {
+        hostName = name == null || name.trim().isEmpty() ? "Phone" : name.trim();
+        for (Session ses : sessions()) peersChanged(ses);
     }
+    public String hostName() { return hostName; }
+    public void setKeepHistory(boolean keep) { keepHistory = keep; save(); }
+    public void setGuestsMayDelete(boolean may) { guestsMayDelete = may; }
 
     public List<Item> items() { return Collections.unmodifiableList(items); }
     public int guests() { return sockets.size(); }
 
-    public Item sendText(String text) {
-        Item it = new Item(newId(), "text", "laptop", text, null, null, 0, 0, null);
+    // ---- guest codes ----
+    /** A separate code for one person: they only see what you two send each other. */
+    public Session startGuest(String name, long hours) {
+        String n = name == null || name.trim().isEmpty() ? "Guest" : name.trim();
+        if (n.length() > 40) n = n.substring(0, 40);
+        Session g = new Session(newId().substring(0, 8), n, randomKey(), hours <= 0 ? 0 : System.currentTimeMillis() + hours * 3_600_000L);
+        guests.put(g.id, g);
+        saveGuests();
+        return g;
+    }
+
+    public void endGuest(String id) {
+        Session g = guests.remove(id);
+        if (g == null) return;
+        for (Ws w : sockets) if (w.session == g) { w.close(4001, "session ended"); sockets.remove(w); }
+        saveGuests();
+        peersChanged(g);
+    }
+
+    public List<Session> guestSessions() {
+        List<Session> out = new ArrayList<>();
+        for (Session g : guests.values()) if (g.live()) out.add(g);
+        out.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
+        return out;
+    }
+
+    public Session guest(String id) { return id == null ? room : guests.get(id); }
+
+    private List<Session> sessions() {
+        List<Session> out = new ArrayList<>();
+        out.add(room);
+        out.addAll(guests.values());
+        return out;
+    }
+
+    // ---- sending ----
+    public Item sendText(String text) { return sendText(text, null, null); }
+
+    /** A note to everyone in a session, or privately to one phone ({@code to} = its device id). */
+    public Item sendText(String text, String session, String to) {
+        Item it = new Item(newId(), "text", "laptop", text, null, null, 0, 0, null, null, null, "host", hostName, to, session, 0);
         publish(it);
         return it;
     }
 
     /** Offers a file to the other phone. */
     public Item sendFile(File file, String name, String mime) {
-        return sendSource(name, mime, file.length(), 0, fileSource(file));
+        return sendSource(name, mime, file.length(), 0, fileSource(file), "file:" + file.getAbsolutePath(), null, null);
     }
 
     /** Offers bytes read straight from their source (no copy). [size] must be exact. */
     public Item sendSource(String name, String mime, long size, int files, Source source) {
-        Item it = new Item(newId(), "file", "laptop", null, safeName(name), mime == null || mime.isEmpty() ? mimeOf(name) : mime, size, files, null, source);
+        return sendSource(name, mime, size, files, source, null, null, null);
+    }
+
+    /**
+     * @param ref saved with the history so {@link Resolver} can find the bytes after a restart
+     * @param session guest code id, or null for the room
+     * @param to a device id for a private send, or null for everyone in the session
+     */
+    public Item sendSource(String name, String mime, long size, int files, Source source, String ref, String session, String to) {
+        if (source == null && ref != null && ref.startsWith("file:")) source = fileSource(new File(ref.substring(5)));
+        Item it = new Item(newId(), "file", "laptop", null, safeName(name), mime == null || mime.isEmpty() ? mimeOf(name) : mime,
+            size, files, null, source, ref, "host", hostName, to, session, 0);
         publish(it);
         return it;
+    }
+
+    /** Deletes for everyone. Received files are deleted too when {@code deleteFile}. */
+    public void delete(String id, boolean deleteFile) {
+        for (Item it : items) {
+            if (it.id.equals(id)) {
+                items.remove(it);
+                if (deleteFile && it.file != null) it.file.delete();
+                Session ses = guest(it.session);
+                if (ses != null) broadcast(ses, "{\"type\":\"deleted\",\"id\":" + Json.quote(id) + "}");
+                save();
+                listener.onDeleted(id);
+                return;
+            }
+        }
+    }
+
+    /** Forgets every item (and deletes received files when asked). Phones see an empty chat. */
+    public void clearHistory(boolean deleteFiles) {
+        List<Item> all = new ArrayList<>(items);
+        items.clear();
+        if (deleteFiles) for (Item it : all) if (it.file != null) it.file.delete();
+        for (Session ses : sessions()) broadcast(ses, "{\"type\":\"cleared\"}");
+        save();
+        for (Item it : all) listener.onDeleted(it.id);
+    }
+
+    public List<Peer> peers() {
+        List<Peer> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Ws w : sockets) {
+            if (w.device == null || !seen.add(w.device)) continue;
+            out.add(new Peer(w.device, w.name, w.session.id, w.session.id == null ? null : w.session.name));
+        }
+        return out;
     }
 
     /** A folder this session may write into (for files the host is about to send). */
@@ -236,16 +394,7 @@ public final class HostCore {
         return f;
     }
 
-    public void delete(String id) {
-        for (Item it : items) {
-            if (it.id.equals(id)) {
-                items.remove(it);
-                broadcast("{\"type\":\"deleted\",\"id\":" + Json.quote(id) + "}");
-                listener.onDeleted(id);
-                return;
-            }
-        }
-    }
+    public void delete(String id) { delete(id, false); }
 
     public static String tokenFor(byte[] key) {
         try {
@@ -289,6 +438,7 @@ public final class HostCore {
         final Map<String, String> headers = new HashMap<>();
         final Map<String, String> params = new HashMap<>();
         long length;
+        Session session;
 
         String header(String n) { return headers.get(n); }
         String param(String n) { return params.get(n); }
@@ -435,7 +585,8 @@ public final class HostCore {
             return true;
         }
         if (!p.startsWith("/api/")) throw new Fail(404, "Not found");
-        authorize(r);
+        r.session = authorize(r.header("x-tonefer-token") != null ? r.header("x-tonefer-token") : r.param("t"));
+        if (r.session == null) throw new Fail(401, "Not paired. Scan the QR code on the other phone.");
 
         if (p.equals("/api/ping")) {
             json(out, 200, "{\"ok\":true,\"peer\":\"phone\"}");
@@ -484,17 +635,20 @@ public final class HostCore {
         throw new Fail(404, "Not found");
     }
 
-    private void authorize(Request r) throws Fail {
-        String t = r.header("x-tonefer-token");
-        if (t == null) t = r.param("t");
-        if (t == null || !MessageDigest.isEqual(t.getBytes(StandardCharsets.US_ASCII), token.getBytes(StandardCharsets.US_ASCII)))
-            throw new Fail(401, "Not paired. Scan the QR code on the other phone.");
+    /** The session whose token this is, or null. */
+    private Session authorize(String t) {
+        if (t == null) return null;
+        byte[] tb = t.getBytes(StandardCharsets.US_ASCII);
+        for (Session ses : sessions()) {
+            if (ses.live() && MessageDigest.isEqual(tb, ses.token.getBytes(StandardCharsets.US_ASCII))) return ses;
+        }
+        return null;
     }
 
     private Map<String, Object> meta(InputStream in, Request r) throws IOException {
         byte[] body = readBody(in, r, 64 * 1024);
         try {
-            byte[] plain = SecretBox.open(key, Base64.getDecoder().decode(new String(body, StandardCharsets.US_ASCII).trim()));
+            byte[] plain = SecretBox.open(r.session.key, Base64.getDecoder().decode(new String(body, StandardCharsets.US_ASCII).trim()));
             Object o = Json.parse(new String(plain, StandardCharsets.UTF_8));
             if (o instanceof Map) {
                 @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;
@@ -515,6 +669,8 @@ public final class HostCore {
         int next;
         long bytes;
         boolean done;
+        Session session;
+        String from, by, to;
 
         Incoming(String id, String name, String mime, long size, File part, ZipBuild zip) throws IOException {
             this.id = id; this.name = name; this.mime = mime; this.size = size; this.part = part; this.zip = zip;
@@ -547,7 +703,7 @@ public final class HostCore {
         Incoming inc;
         if (!zid.isEmpty()) {
             ZipBuild z = zips.get(zid);
-            if (z == null) throw new Fail(404, "That zip is no longer open. Send the folder again.");
+            if (z == null || z.session != r.session) throw new Fail(404, "That zip is no longer open. Send the folder again.");
             synchronized (z) {
                 Incoming busy = z.owner == null ? null : uploads.get(z.owner);
                 if (busy != null && !busy.done) {
@@ -561,6 +717,9 @@ public final class HostCore {
         } else {
             inc = new Incoming(tid, name, mime, size, new File(new File(dir, "partial"), tid + ".part"), null);
         }
+        inc.session = r.session;
+        String[] who = sender(m, r.session);
+        inc.from = who[0]; inc.by = who[1]; inc.to = who[2];
         uploads.put(tid, inc);
         json(out, 200, "{\"id\":" + Json.quote(tid) + ",\"chunk\":" + CHUNK + ",\"next\":0}");
         return true;
@@ -568,13 +727,13 @@ public final class HostCore {
 
     private boolean uploadChunk(Request r, InputStream in, OutputStream out, String tid, int index) throws IOException {
         Incoming inc = uploads.get(tid);
-        if (inc == null) throw new Fail(404, "Unknown transfer. Send the file again.");
+        if (inc == null || inc.session != r.session) throw new Fail(404, "Unknown transfer. Send the file again.");
         byte[] body = readBody(in, r, CHUNK + 4096);
         synchronized (inc) {
             if (index < inc.next) { json(out, 200, "{\"ok\":true,\"next\":" + inc.next + ",\"done\":" + inc.done + "}"); return true; }
             if (index > inc.next || inc.done) { json(out, 409, "{\"ok\":false,\"next\":" + inc.next + ",\"done\":" + inc.done + "}"); return true; }
             byte[] plain;
-            try { plain = SecretBox.open(key, body); } catch (Exception e) { throw new Fail(403, "Payload did not decrypt. Scan the code again."); }
+            try { plain = SecretBox.open(r.session.key, body); } catch (Exception e) { throw new Fail(403, "Payload did not decrypt. Scan the code again."); }
             if (plain.length < HDR) throw new Fail(400, "Chunk too short");
             String ctid = new String(plain, 0, 16, StandardCharsets.US_ASCII);
             int cindex = ByteBuffer.wrap(plain, 16, 4).getInt();
@@ -593,7 +752,8 @@ public final class HostCore {
                 if (z == null) {
                     File dest = unique(new File(dir, "received"), inc.name);
                     if (!inc.part.renameTo(dest)) throw new Fail(500, "Couldn't save the file");
-                    Item it = new Item(newId(), "file", "phone", null, dest.getName(), inc.mime, dest.length(), 0, dest);
+                    Item it = new Item(newId(), "file", "phone", null, dest.getName(), inc.mime, dest.length(), 0, dest,
+                        null, null, inc.from, inc.by, inc.to, inc.session.id, 0);
                     listener.onProgressDone(inc.id);
                     publish(it);
                     uploads.remove(tid);
@@ -615,6 +775,8 @@ public final class HostCore {
         final long started = System.nanoTime();
         final Set<String> used = new HashSet<>();
         String owner, item;
+        Session session;
+        String from, by, to;
         boolean entryOpen;
         int count;
         long bytes;
@@ -666,6 +828,9 @@ public final class HostCore {
         Map<String, Object> m = meta(in, r);
         String zid = newId();
         ZipBuild z = new ZipBuild(zid, safeName(Json.str(m, "name", "Tonefer")), Json.num(m, "size", 0), (int) Json.num(m, "files", 0));
+        z.session = r.session;
+        String[] who = sender(m, r.session);
+        z.from = who[0]; z.by = who[1]; z.to = who[2];
         zips.put(zid, z);
         json(out, 200, "{\"zip\":" + Json.quote(zid) + ",\"name\":" + Json.quote(z.name) + "}");
         return true;
@@ -674,7 +839,7 @@ public final class HostCore {
     private boolean zipFinish(Request r, InputStream in, OutputStream out, String zid) throws IOException {
         meta(in, r);   // proves the sender has the key
         ZipBuild z = zips.get(zid);
-        if (z == null) throw new Fail(404, "That zip is no longer open. Send the folder again.");
+        if (z == null || z.session != r.session) throw new Fail(404, "That zip is no longer open. Send the folder again.");
         synchronized (z) {
             if (z.item != null) { json(out, 200, "{\"ok\":true,\"item\":" + Json.quote(z.item) + "}"); return true; }
             Incoming busy = z.owner == null ? null : uploads.get(z.owner);
@@ -683,7 +848,8 @@ public final class HostCore {
             z.zos.close();
             File dest = unique(new File(dir, "received"), z.name);
             if (!z.part.renameTo(dest)) throw new Fail(500, "Couldn't save the zip");
-            Item it = new Item(newId(), "file", "phone", null, dest.getName(), "application/zip", dest.length(), z.count, dest);
+            Item it = new Item(newId(), "file", "phone", null, dest.getName(), "application/zip", dest.length(), z.count, dest,
+                null, null, z.from, z.by, z.to, z.session.id, 0);
             z.item = it.id;
             uploads.values().removeIf(i -> i.zip == z);
             listener.onProgressDone(zid);
@@ -697,14 +863,14 @@ public final class HostCore {
     private boolean download(Request r, OutputStream out, String id) throws IOException {
         Item it = null;
         for (Item x : items) if (x.id.equals(id)) it = x;
-        if (it == null || it.source == null) throw new Fail(404, "Not found");
+        if (it == null || it.source == null || !java.util.Objects.equals(it.session, r.session.id)) throw new Fail(404, "Not found");
         if (!it.source.available()) throw new Fail(410, "The file was removed on the other phone.");
         long size = it.size;
         if (!"2".equals(r.param("v"))) {
             if (size > 256L << 20) throw new Fail(413, "Too big for this browser. Reload the page.");
             byte[] all = new byte[(int) size];
             try (InputStream f = it.source.open()) { int o = 0; while (o < all.length) { int n = f.read(all, o, all.length - o); if (n < 0) break; o += n; } }
-            respond(out, 200, "application/octet-stream", SecretBox.seal(key, all), null);
+            respond(out, 200, "application/octet-stream", SecretBox.seal(r.session.key, all), null);
             return true;
         }
         int frames = (int) Math.max(1, (size + DCHUNK - 1) / DCHUNK);
@@ -736,7 +902,7 @@ public final class HostCore {
                 byte[] plain = new byte[HDR + n];
                 System.arraycopy(hdr, 0, plain, 0, HDR);
                 System.arraycopy(buf, 0, plain, HDR, n);
-                byte[] sealed = SecretBox.seal(key, plain);
+                byte[] sealed = SecretBox.seal(r.session.key, plain);
                 out.write(ByteBuffer.allocate(4).putInt(sealed.length).array());
                 out.write(sealed);
                 sent += n;
@@ -752,8 +918,10 @@ public final class HostCore {
     private final class Ws {
         final Socket socket;
         final OutputStream out;
+        final Session session;
+        volatile String device, name = "Phone";
 
-        Ws(Socket socket, OutputStream out) { this.socket = socket; this.out = out; }
+        Ws(Socket socket, OutputStream out, Session session) { this.socket = socket; this.out = out; this.session = session; }
 
         synchronized void send(int opcode, byte[] payload) throws IOException {
             ByteArrayOutputStream h = new ByteArrayOutputStream(10);
@@ -794,19 +962,29 @@ public final class HostCore {
         out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
             + accept + "\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
         out.flush();
-        Ws ws = new Ws(s, out);
-        String t = r.param("t");
-        if (t == null || !MessageDigest.isEqual(t.getBytes(StandardCharsets.US_ASCII), token.getBytes(StandardCharsets.US_ASCII))) {
+        Session ses = authorize(r.param("t"));
+        Ws ws = new Ws(s, out, ses);
+        if (ses == null) {
             ws.close(4001, "bad key");   // the page shows "scan again"
             return;
         }
+        String d = r.param("d");
+        if (d != null && d.matches("[0-9a-f]{1,32}")) ws.device = d;
         s.setSoTimeout(0);
-        byte[] myKey = key;
-        StringBuilder hello = new StringBuilder("{\"type\":\"hello\",\"peer\":\"phone\",\"host\":").append(Json.quote(hostName)).append(",\"items\":[");
+        byte[] myKey = ses.key;
+        StringBuilder hello = new StringBuilder("{\"type\":\"hello\",\"peer\":\"phone\",\"host\":").append(Json.quote(hostName))
+            .append(",\"features\":[\"names\",\"private\",\"delete\"]");
+        if (ses != room) hello.append(",\"guest\":").append(Json.quote(ses.name));
+        hello.append(",\"peers\":").append(peersJson(ses)).append(",\"items\":[");
         boolean first = true;
-        for (Item it : items) { if (!first) hello.append(','); hello.append(it.json()); first = false; }
+        for (Item it : items) {
+            if (!visible(it, ses, ws.device)) continue;
+            if (!first) hello.append(',');
+            hello.append(it.json());
+            first = false;
+        }
         hello.append("]}");
-        ws.text(seal(hello.toString()));
+        ws.text(seal(ses, hello.toString()));
         sockets.add(ws);
         listener.onGuests(sockets.size());
         try {
@@ -835,13 +1013,14 @@ public final class HostCore {
                 if (!fin) continue;
                 String text = message.toString("UTF-8");
                 message.reset();
-                if (key != myKey) { ws.close(4001, "new code"); break; }
+                if (ses.key != myKey || !ses.live()) { ws.close(4001, "new code"); break; }
                 onMessage(ws, text);
             }
         } catch (IOException ignored) {
         } finally {
             sockets.remove(ws);
             listener.onGuests(sockets.size());
+            peersChanged(ses);
             try { s.close(); } catch (IOException ignored) { }
         }
     }
@@ -849,7 +1028,7 @@ public final class HostCore {
     private void onMessage(Ws ws, String sealedB64) {
         Map<String, Object> m;
         try {
-            Object o = Json.parse(new String(SecretBox.open(key, Base64.getDecoder().decode(sealedB64.trim())), StandardCharsets.UTF_8));
+            Object o = Json.parse(new String(SecretBox.open(ws.session.key, Base64.getDecoder().decode(sealedB64.trim())), StandardCharsets.UTF_8));
             if (!(o instanceof Map)) return;
             @SuppressWarnings("unchecked") Map<String, Object> mm = (Map<String, Object>) o;
             m = mm;
@@ -857,11 +1036,68 @@ public final class HostCore {
             ws.close(4001, "bad key");
             return;
         }
-        if ("text".equals(m.get("type"))) {
+        Object type = m.get("type");
+        if ("text".equals(type)) {
             String text = Json.str(m, "text", "");
             if (text.length() > 100_000) text = text.substring(0, 100_000);
-            if (!text.trim().isEmpty()) publish(new Item(newId(), "text", "phone", text, null, null, 0, 0, null));
+            String to = validTo(Json.str(m, "to", ""), ws.session);
+            if (!text.trim().isEmpty())
+                publish(new Item(newId(), "text", "phone", text, null, null, 0, 0, null, null, null, ws.device, ws.name, to, ws.session.id, 0));
+        } else if ("me".equals(type)) {
+            String d = Json.str(m, "device", "");
+            if (d.matches("[0-9a-f]{1,32}")) ws.device = d;
+            String n = Json.str(m, "name", "").trim().replaceAll("\\s+", " ");
+            ws.name = n.isEmpty() ? "Phone" : n.length() > 40 ? n.substring(0, 40) : n;
+            peersChanged(ws.session);
+        } else if ("delete".equals(type)) {
+            String id = Json.str(m, "id", "");
+            for (Item it : items) {
+                if (it.id.equals(id) && guestsMayDelete && ws.device != null && ws.device.equals(it.from)
+                    && java.util.Objects.equals(it.session, ws.session.id)) {
+                    delete(id, false);
+                    break;
+                }
+            }
         }
+    }
+
+    // ---- people ----
+    /** Private items reach only their sender and recipient; the host sees everything. */
+    private static boolean visible(Item it, Session ses, String device) {
+        if (!java.util.Objects.equals(it.session, ses.id)) return false;
+        return it.to == null || it.to.equals(device) || (device != null && device.equals(it.from));
+    }
+
+    /** {device, name, to} for an upload, from its sealed meta. */
+    private String[] sender(Map<String, Object> m, Session ses) {
+        String d = Json.str(m, "device", "");
+        String by = Json.str(m, "by", "").trim();
+        if (by.length() > 40) by = by.substring(0, 40);
+        return new String[] { d.matches("[0-9a-f]{1,32}") ? d : null, by.isEmpty() ? null : by, validTo(Json.str(m, "to", ""), ses) };
+    }
+
+    /** "host" or a phone connected to the same session; anything else means everyone. */
+    private String validTo(String to, Session ses) {
+        if (to == null || to.isEmpty()) return null;
+        if (to.equals("host")) return to;
+        for (Ws w : sockets) if (w.session == ses && to.equals(w.device)) return to;
+        return null;
+    }
+
+    private String peersJson(Session ses) {
+        StringBuilder b = new StringBuilder("[{\"id\":\"host\",\"name\":").append(Json.quote(hostName)).append(",\"kind\":\"host\",\"online\":true}");
+        Set<String> seen = new HashSet<>();
+        for (Ws w : sockets) {
+            if (w.session != ses || w.device == null || !seen.add(w.device)) continue;
+            b.append(",{\"id\":").append(Json.quote(w.device)).append(",\"name\":").append(Json.quote(w.name))
+                .append(",\"kind\":\"phone\",\"online\":true}");
+        }
+        return b.append(']').toString();
+    }
+
+    private void peersChanged(Session ses) {
+        broadcast(ses, "{\"type\":\"peers\",\"peers\":" + peersJson(ses) + "}");
+        listener.onPeers(peers());
     }
 
     private static void readFully(InputStream in, byte[] b) throws IOException {
@@ -874,22 +1110,108 @@ public final class HostCore {
     }
 
     // ---------------------------------------------------------------- helpers
-    private String seal(String json) {
-        return Base64.getEncoder().encodeToString(SecretBox.seal(key, json.getBytes(StandardCharsets.UTF_8)));
+    private static String seal(Session ses, String json) {
+        return Base64.getEncoder().encodeToString(SecretBox.seal(ses.key, json.getBytes(StandardCharsets.UTF_8)));
     }
 
     private void publish(Item it) {
         items.add(it);
-        broadcast("{\"type\":\"item\",\"item\":" + it.json() + "}");
+        save();
+        Session ses = guest(it.session);
+        if (ses != null) {
+            String sealed = seal(ses, "{\"type\":\"item\",\"item\":" + it.json() + "}");
+            for (Ws w : sockets) {
+                if (w.session != ses || !visible(it, ses, w.device)) continue;
+                ExecutorService p = pool;
+                if (p != null) p.execute(() -> w.text(sealed));
+            }
+        }
         listener.onItem(it);
     }
 
-    private void broadcast(String json) {
-        if (sockets.isEmpty()) return;
-        String sealed = seal(json);
+    /** Sends to every phone in one session. */
+    private void broadcast(Session ses, String json) {
+        String sealed = null;
         for (Ws w : sockets) {
+            if (w.session != ses) continue;
+            if (sealed == null) sealed = seal(ses, json);
+            final String msg = sealed;
             ExecutorService p = pool;
-            if (p != null) p.execute(() -> w.text(sealed));
+            if (p != null) p.execute(() -> w.text(msg));
+        }
+    }
+
+    // ---- history.json and guests.json ----
+    private final Object saveLock = new Object();
+
+    private void save() {
+        File f = new File(dir, "history.json"), tmp = new File(dir, "history.json.tmp");
+        synchronized (saveLock) {
+            if (!keepHistory) { f.delete(); return; }
+            StringBuilder b = new StringBuilder("[");
+            boolean first = true;
+            for (Item it : items) { if (!first) b.append(','); b.append(it.saved()); first = false; }
+            b.append(']');
+            try (FileOutputStream o = new FileOutputStream(tmp)) {
+                o.write(b.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) { return; }
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f); }
+        }
+    }
+
+    private void saveGuests() {
+        StringBuilder b = new StringBuilder("[");
+        boolean first = true;
+        for (Session g : guests.values()) {
+            if (!g.live()) continue;
+            if (!first) b.append(',');
+            b.append("{\"id\":").append(Json.quote(g.id)).append(",\"name\":").append(Json.quote(g.name))
+                .append(",\"key\":").append(Json.quote(Base64.getEncoder().encodeToString(g.key))).append(",\"expires\":").append(g.expires).append('}');
+            first = false;
+        }
+        try (FileOutputStream o = new FileOutputStream(new File(dir, "guests.json"))) {
+            o.write(b.append(']').toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) { }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void load() {
+        try {
+            Object g = Json.parse(readText(new File(dir, "guests.json")));
+            if (g instanceof List) for (Object o : (List<Object>) g) {
+                Map<String, Object> m = (Map<String, Object>) o;
+                Session ses = new Session(Json.str(m, "id", newId().substring(0, 8)), Json.str(m, "name", "Guest"),
+                    Base64.getDecoder().decode(Json.str(m, "key", "")), Json.num(m, "expires", 0));
+                if (ses.live() && ses.key.length == SecretBox.KEY_BYTES) guests.put(ses.id, ses);
+            }
+        } catch (Exception ignored) { }
+        try {
+            Object h = Json.parse(readText(new File(dir, "history.json")));
+            if (h instanceof List) for (Object o : (List<Object>) h) {
+                Map<String, Object> m = (Map<String, Object>) o;
+                String path = (String) m.get("path"), ref = (String) m.get("ref");
+                File file = path == null ? null : new File(path);
+                Source src = null;
+                if (file == null && ref != null) {
+                    if (ref.startsWith("file:")) src = fileSource(new File(ref.substring(5)));
+                    else if (resolver != null) src = resolver.resolve(ref);
+                }
+                String session = (String) m.get("session");
+                if (session != null && !guests.containsKey(session)) continue;   // that guest code is over
+                items.add(new Item(Json.str(m, "id", newId()), Json.str(m, "kind", "text"), Json.str(m, "origin", "phone"),
+                    (String) m.get("text"), (String) m.get("name"), (String) m.get("mime"), Json.num(m, "size", 0),
+                    (int) Json.num(m, "files", 0), file, src, ref, (String) m.get("from"), (String) m.get("by"),
+                    (String) m.get("to"), session, Json.num(m, "ts", 0)));
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private static String readText(File f) throws IOException {
+        try (InputStream in = new FileInputStream(f)) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[64 * 1024];
+            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+            return b.toString("UTF-8");
         }
     }
 

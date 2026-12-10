@@ -31,6 +31,11 @@ enum class Backdrop(val label: String) { PLAIN("Plain"), DOTS("Dotted") }
 
 enum class WindowStyle(val label: String) { FLAT("Flat"), CLASSIC("Classic") }
 
+/** How long Phone to phone keeps messages. 0 = until you delete them. */
+enum class KeepFor(val label: String, val days: Int) {
+    FOREVER("Forever", 0), DAY("1 day", 1), WEEK("7 days", 7), MONTH("30 days", 30)
+}
+
 enum class ImageQuality(val label: String, val maxSide: Int?) {
     ORIGINAL("Original", null), HIGH("High", 2560), BALANCED("Balanced", 1600)
 }
@@ -53,6 +58,17 @@ data class AppSettings(
     val notify: Boolean = true,
     val vibrate: Boolean = true,
     val background: Boolean = true,
+    /** The name other phones and the laptop see. Blank = this phone's model name. */
+    val myName: String = "",
+    /** Phone to phone: the room key, kept so phones that scanned once reconnect by themselves. */
+    val roomKey: String = "",
+    val keepHistory: Boolean = true,
+    val keepFor: KeepFor = KeepFor.FOREVER,
+    val guestsDelete: Boolean = true,
+    /** Deleting a received file in Tonefer also deletes Tonefer's own copy (saved gallery copies stay). */
+    val deleteFiles: Boolean = true,
+    /** Random id this phone uses in chats (names feature). */
+    val deviceId: String = "",
     val pairing: Pairing? = null,
 )
 
@@ -78,6 +94,13 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val notify = booleanPreferencesKey("notify")
         val vibrate = booleanPreferencesKey("vibrate")
         val background = booleanPreferencesKey("background")
+        val myName = stringPreferencesKey("my_name")
+        val roomKey = stringPreferencesKey("room_key")
+        val keepHistory = booleanPreferencesKey("keep_history")
+        val keepFor = stringPreferencesKey("keep_for")
+        val guestsDelete = booleanPreferencesKey("guests_delete")
+        val deleteFiles = booleanPreferencesKey("delete_files")
+        val deviceId = stringPreferencesKey("device_id")
         val key = stringPreferencesKey("pair_key")
         val host = stringPreferencesKey("pair_host")
         val port = intPreferencesKey("pair_port")
@@ -108,6 +131,13 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             notify = p[K.notify] ?: d.notify,
             vibrate = p[K.vibrate] ?: d.vibrate,
             background = p[K.background] ?: d.background,
+            myName = p[K.myName] ?: d.myName,
+            roomKey = p[K.roomKey] ?: d.roomKey,
+            keepHistory = p[K.keepHistory] ?: d.keepHistory,
+            keepFor = p.enum(K.keepFor, d.keepFor),
+            guestsDelete = p[K.guestsDelete] ?: d.guestsDelete,
+            deleteFiles = p[K.deleteFiles] ?: d.deleteFiles,
+            deviceId = p[K.deviceId] ?: d.deviceId,
             pairing = if (key != null && host != null)
                 Pairing.fromStored(key, host, p[K.port] ?: Pairing.DEFAULT_PORT, p[K.laptop] ?: "")
             else null,
@@ -140,6 +170,13 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             p[K.notify] = s.notify
             p[K.vibrate] = s.vibrate
             p[K.background] = s.background
+            p[K.myName] = s.myName
+            p[K.roomKey] = s.roomKey
+            p[K.keepHistory] = s.keepHistory
+            p[K.keepFor] = s.keepFor.name
+            p[K.guestsDelete] = s.guestsDelete
+            p[K.deleteFiles] = s.deleteFiles
+            p[K.deviceId] = s.deviceId
             val pairing = s.pairing
             if (pairing == null) {
                 p.remove(K.key); p.remove(K.host); p.remove(K.port); p.remove(K.laptop)

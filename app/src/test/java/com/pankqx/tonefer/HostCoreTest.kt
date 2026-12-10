@@ -94,4 +94,24 @@ class HostCoreTest {
         }
         assertTrue(out.toByteArray().contentEquals(f.readBytes()))
     }
+
+    @Test fun historyAndRoomKeySurviveARestart() {
+        host.sendText("kept", null, null)
+        val g = host.startGuest("Ravi", 12)
+        host.sendText("for ravi only", g.id, null)
+        val roomKey = host.roomKey()
+        host.stop()
+        val again = HostCore(dir, { ByteArray(0) }, object : HostCore.Listener {
+            override fun onItem(item: HostCore.Item) {}
+            override fun onDeleted(id: String) {}
+            override fun onGuests(connected: Int) {}
+            override fun onProgress(id: String, label: String, name: String, done: Long, total: Long, bytesPerSecond: Double) {}
+            override fun onProgressDone(id: String) {}
+        }, "Test phone", roomKey, null)
+        assertEquals(2, again.items().size)
+        assertEquals(host.keyB64Url(), again.keyB64Url())
+        assertEquals(listOf("Ravi"), again.guestSessions().map { it.name })
+        again.endGuest(g.id)
+        assertTrue(again.guestSessions().isEmpty())
+    }
 }

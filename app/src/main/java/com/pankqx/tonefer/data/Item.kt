@@ -13,11 +13,18 @@ data class Item(
     val size: Long = 0,
     val mime: String? = null,
     val files: Int = 0,        // zips built by Tonefer: how many files are inside
+    val from: String? = null,  // sender's device id ("host" = the laptop or host phone)
+    val by: String? = null,    // sender's name
+    val to: String? = null,    // private: the one device it was sent to
+    val session: String? = null, // guest session / guest code id
 ) {
     val isText get() = kind == "text"
     val isImage get() = kind == "file" && mime?.startsWith("image/") == true && mime != "image/svg+xml"
     val isVideo get() = kind == "file" && mime?.startsWith("video/") == true
     val fromPhone get() = origin == "phone"
+    val isPrivate get() = to != null
+    /** Mine when I sent it: by device id when the server knows names, else by side. */
+    fun isMine(device: String) = from?.let { it == device } ?: fromPhone
     val extension get() = name?.substringAfterLast('.', "")?.take(4)?.uppercase().orEmpty().ifEmpty { "FILE" }
 
     companion object {
@@ -31,6 +38,10 @@ data class Item(
             size = o.optLong("size", 0),
             mime = if (o.has("mime")) o.getString("mime") else null,
             files = o.optInt("files", 0),
+            from = o.optString("from").ifEmpty { null },
+            by = o.optString("by").ifEmpty { null },
+            to = o.optString("to").ifEmpty { null },
+            session = o.optString("session").ifEmpty { null },
         )
     }
 }

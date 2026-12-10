@@ -3,4 +3,5 @@
     <cache-path name="received" path="received/" />
     <cache-path name="update" path="update/" />
     <cache-path name="p2p" path="p2p/" />
+    <files-path name="p2p_kept" path="p2p/" />
 </paths>

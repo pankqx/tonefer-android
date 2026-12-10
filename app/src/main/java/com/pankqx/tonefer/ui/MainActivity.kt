@@ -99,18 +99,32 @@ private fun Screens(app: ToneferApp, wanted: androidx.compose.runtime.MutableSta
     val conn by app.client.conn.collectAsState()
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var help by rememberSaveable { mutableStateOf(false) }
+    // Settings can be opened from Phone to phone too; Back returns there.
+    var settingsFromHost by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(wanted.value) {
         if (wanted.value == "host") { screen = Screen.HOST; help = false }
         wanted.value = null
     }
 
     BackHandler(enabled = screen != Screen.HOME || help) {
-        if (help) help = false else screen = if (screen == Screen.ABOUT) Screen.SETTINGS else Screen.HOME
+        if (help) help = false
+        else screen = when {
+            screen == Screen.ABOUT -> Screen.SETTINGS
+            screen == Screen.SETTINGS && settingsFromHost -> Screen.HOST
+            else -> Screen.HOME
+        }
     }
 
     if (help) { InstructionsScreen(onBack = { help = false }); return }
     // Phone to phone needs no laptop, so it opens even before pairing.
-    if (screen == Screen.HOST) { com.pankqx.tonefer.p2p.HostScreen(app, onBack = { screen = Screen.HOME }); return }
+    if (screen == Screen.HOST) {
+        com.pankqx.tonefer.p2p.HostScreen(app, onBack = { screen = Screen.HOME }, onSettings = { settingsFromHost = true; screen = Screen.SETTINGS })
+        return
+    }
+    if (screen == Screen.SETTINGS && settingsFromHost) {
+        SettingsScreen(app, onBack = { screen = Screen.HOST }, onAbout = { screen = Screen.ABOUT })
+        return
+    }
 
     val paired = settings.pairing != null
     if (!paired || conn is Conn.Unpaired) {
@@ -120,7 +134,7 @@ private fun Screens(app: ToneferApp, wanted: androidx.compose.runtime.MutableSta
     when (screen) {
         Screen.HOME -> HomeScreen(
             app,
-            onSettings = { screen = Screen.SETTINGS },
+            onSettings = { settingsFromHost = false; screen = Screen.SETTINGS },
             onHelp = { help = true },
             onAbout = { screen = Screen.ABOUT },
             onGallery = { screen = Screen.GALLERY },

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.collectAsState
+import com.pankqx.tonefer.R
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -210,11 +212,25 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit) {
             confirmPermanent = list
         }
     }
-    fun send(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+    // Send to the laptop, or to the phones connected by Phone to phone (asks when both are possible).
+    val host by app.host.state.collectAsState()
+    var sendChoice by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    fun toLaptop(uris: List<Uri>) {
         val outgoing = uris.map { app.client.outgoingFrom(it) }
         Toast.makeText(context, "Sending ${uris.size} to your laptop", Toast.LENGTH_SHORT).show()
         app.scope.launch { app.client.sendFiles(outgoing) }
+    }
+    fun toPhones(uris: List<Uri>) {
+        app.host.sendUris(uris)
+        Toast.makeText(context, "Shared ${uris.size} with the phones in Phone to phone", Toast.LENGTH_SHORT).show()
+    }
+    fun send(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        when {
+            host.running && app.settings.current.pairing != null -> sendChoice = uris
+            host.running -> toPhones(uris)
+            else -> toLaptop(uris)
+        }
     }
     fun open(f: FileItem) {
         try {
@@ -316,8 +332,16 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit) {
             ) {
                 val chosen: List<Pair<Long, Uri>> = if (show == Show.FILES) files.orEmpty().filter { it.id in picked }.map { it.id to it.uri }
                 else items.filter { it.id in picked }.map { it.id to it.uri }
-                RetroButton("Send to laptop", onClick = { send(chosen.map { it.second }); picked = emptySet() }, modifier = Modifier.weight(1f), primary = true)
+                RetroButton(if (host.running && app.settings.current.pairing == null) "Send to phones" else "Send", onClick = { send(chosen.map { it.second }); picked = emptySet() }, modifier = Modifier.weight(1f), primary = true)
                 RetroButton("Delete", onClick = { delete(chosen) }, modifier = Modifier.weight(1f), danger = true)
+            }
+        }
+
+        if (sendChoice.isNotEmpty()) androidx.compose.ui.window.Dialog(onDismissRequest = { sendChoice = emptyList() }) {
+            com.pankqx.tonefer.ui.components.RetroWindow("Send ${sendChoice.size} to", onClose = { sendChoice = emptyList() }) {
+                RetroButton("Laptop", icon = R.drawable.ic_arrows, modifier = Modifier.fillMaxWidth(), primary = true, onClick = { toLaptop(sendChoice); sendChoice = emptyList() })
+                Spacer(Modifier.height(8.dp))
+                RetroButton("Phones in Phone to phone", icon = R.drawable.ic_users, modifier = Modifier.fillMaxWidth(), onClick = { toPhones(sendChoice); sendChoice = emptyList() })
             }
         }
 
@@ -425,7 +449,7 @@ private fun Thumb(item: MediaItem, modifier: Modifier = Modifier, scale: Content
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Reels(items: List<MediaItem>, start: Int, onClose: () -> Unit, onSend: (MediaItem) -> Unit, onDelete: (MediaItem) -> Unit) {
+internal fun Reels(items: List<MediaItem>, start: Int, onClose: () -> Unit, onSend: (MediaItem) -> Unit, onDelete: (MediaItem) -> Unit, sendLabel: String = "Send") {
     val pager = rememberPagerState(initialPage = start) { items.size }
     var zoomed by remember { mutableStateOf(false) }
     var chrome by remember { mutableStateOf(true) }
@@ -463,7 +487,7 @@ private fun Reels(items: List<MediaItem>, start: Int, onClose: () -> Unit, onSen
                 Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 10.dp, bottom = 34.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ReelAction("⇪", "Send") { onSend(current) }
+                ReelAction("⇪", sendLabel) { onSend(current) }
                 ReelAction("✕", "Delete") { onDelete(current) }
             }
         }

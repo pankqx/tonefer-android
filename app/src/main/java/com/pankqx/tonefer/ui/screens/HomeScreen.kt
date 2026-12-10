@@ -442,7 +442,8 @@ private fun Slip(app: ToneferApp, item: Item, onOpenImage: (Item) -> Unit) {
     val tone = LocalTone.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val mine = item.fromPhone
+    val mine = app.client.isMine(item)
+    var askDelete by remember { mutableStateOf(false) }
     val bg = if (mine) tone.mine else tone.soft
     val fg = if (mine) tone.mineInk else tone.ink
     val sub = if (mine) tone.mineMuted else tone.muted
@@ -479,6 +480,11 @@ private fun Slip(app: ToneferApp, item: Item, onOpenImage: (Item) -> Unit) {
                 .padding(start = if (item.isImage) 5.dp else 14.dp, end = if (item.isImage) 5.dp else 14.dp,
                     top = if (item.isImage) 5.dp else 12.dp, bottom = 4.dp),
         ) {
+            if (item.isPrivate) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp, start = if (item.isImage) 6.dp else 0.dp)) {
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_lock), null, tint = tone.sun, modifier = Modifier.size(11.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (mine) "PRIVATE" else "ONLY YOU", color = sub, fontSize = ts(10f), letterSpacing = 1.sp)
+            }
             when {
                 item.isText -> Text(linkified(item.text.orEmpty()), color = fg, fontSize = ts(14.5f), lineHeight = ts(21f))
                 item.isImage -> {
@@ -512,7 +518,7 @@ private fun Slip(app: ToneferApp, item: Item, onOpenImage: (Item) -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = if (item.isImage) 6.dp else 0.dp)) {
-                val who = if (mine) "You" else "Laptop"
+                val who = if (mine) "You" else item.by ?: if (item.fromPhone) "Phone" else "Laptop"
                 val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.ts))
                 val extra = if (item.kind == "file") " · ${Files.humanSize(item.size)}" else ""
                 Text("${who.uppercase()} · $time$extra", color = sub, fontSize = ts(10.5f), letterSpacing = .6.sp, modifier = Modifier.weight(1f), maxLines = 1)
@@ -535,10 +541,22 @@ private fun Slip(app: ToneferApp, item: Item, onOpenImage: (Item) -> Unit) {
                     }
                     MiniIcon(R.drawable.ic_link, "Share", sub) { withFile { Files.share(context, it, item.mime ?: "*/*") } }
                 }
+                MiniIcon(R.drawable.ic_trash, "Delete", sub) { askDelete = true }
             }
         }
       }
     }
+    if (askDelete) com.pankqx.tonefer.ui.components.DeleteDialog(
+        title = if (item.isText) "Delete this note?" else "Delete ${item.name}?",
+        canEveryone = mine && "delete" in app.client.features,
+        everyoneNote = "Delete for everyone removes it from the laptop and every phone. Delete for me only hides it here.",
+        onEveryone = {
+            askDelete = false
+            if (!app.client.deleteForEveryone(item)) Toast.makeText(context, "Laptop not connected", Toast.LENGTH_SHORT).show()
+        },
+        onMe = { askDelete = false; app.client.hide(item) },
+        onDismiss = { askDelete = false },
+    )
 }
 
 private fun Modifier.border1(color: Color) = this.then(Modifier.drawBehind {

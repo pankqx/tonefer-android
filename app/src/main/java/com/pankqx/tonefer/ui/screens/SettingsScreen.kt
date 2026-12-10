@@ -2,6 +2,7 @@ package com.pankqx.tonefer.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,9 +92,40 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
     val conn by app.client.conn.collectAsState()
     val scope = rememberCoroutineScope()
     var confirmUnpair by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf(s.myName) }
+    var usage by remember { mutableStateOf<com.pankqx.tonefer.p2p.PhoneHost.Usage?>(null) }
+    var usageTick by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(usageTick) {
+        usage = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.host.usage() }
+    }
     fun set(f: (AppSettings) -> AppSettings) { scope.launch { app.settings.update(f) } }
 
     SubScreen("Settings", onBack) {
+        RetroWindow("You", Modifier.fillMaxWidth()) {
+            Text("Your name", fontWeight = FontWeight.Medium)
+            Text("Other phones and the laptop see it next to what you send.", color = tone.muted, fontSize = ts(12f))
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = name, onValueChange = { name = it.take(40) }, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = tone.family, fontSize = ts(15f), color = tone.ink),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(tone.accent),
+                    modifier = Modifier.weight(1f).border(1.dp, tone.line).padding(11.dp),
+                    decorationBox = { inner -> if (name.isEmpty()) Text(android.os.Build.MODEL ?: "Phone", color = tone.muted, fontSize = ts(15f)); inner() },
+                )
+                Spacer(Modifier.width(10.dp))
+                RetroButton("Save", primary = true, enabled = name.trim() != s.myName, onClick = {
+                    val n = name.trim()
+                    scope.launch {
+                        app.settings.update { it.copy(myName = n) }
+                        app.client.announceName()
+                    }
+                    Toast.makeText(context, if (n.isEmpty()) "Using the phone's name" else "You're $n", Toast.LENGTH_SHORT).show()
+                })
+            }
+        }
+
         RetroWindow("Appearance", Modifier.fillMaxWidth()) {
             ChoiceRow("Theme", ThemeMode.entries.map { it to it.label }, s.theme, { v -> set { it.copy(theme = v) } })
             DashedDivider()
@@ -132,6 +164,19 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
             )
         }
 
+        RetroWindow("Phone to phone", Modifier.fillMaxWidth()) {
+            CheckRow("Keep the history", "Messages and files stay after you stop, and phones see them when they reconnect", s.keepHistory) { v -> set { it.copy(keepHistory = v) } }
+            DashedDivider()
+            ChoiceRow("Keep messages for", com.pankqx.tonefer.data.KeepFor.entries.map { it to it.label }, s.keepFor, { v -> set { it.copy(keepFor = v) } },
+                subtitle = "Older messages are removed for everyone. Saved photos stay in your gallery")
+            DashedDivider()
+            CheckRow("Others can delete what they sent", "Lets people in the room use \"Delete for everyone\" on their own messages", s.guestsDelete) { v -> set { it.copy(guestsDelete = v) } }
+            DashedDivider()
+            CheckRow("Deleting also removes the file", "Deleting a received file in Tonefer also deletes Tonefer's own copy. Copies saved to your gallery stay", s.deleteFiles) { v -> set { it.copy(deleteFiles = v) } }
+            Spacer(Modifier.height(10.dp))
+            RetroButton("Clear phone to phone history", danger = true, icon = R.drawable.ic_trash, modifier = Modifier.fillMaxWidth(), onClick = { confirmClear = true })
+        }
+
         RetroWindow("Updates", Modifier.fillMaxWidth()) {
             CheckRow("Check for updates automatically", "Looks on GitHub when you open the app. Needs internet; nothing about you is sent", s.updateCheck) { v -> set { it.copy(updateCheck = v) } }
             UpdateBlock()
@@ -147,7 +192,7 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
             CheckRow("Vibrate", null, s.vibrate) { v -> set { it.copy(vibrate = v) } }
         }
 
-        RetroWindow("Connection", Modifier.fillMaxWidth()) {
+        if (s.pairing != null) RetroWindow("Connection", Modifier.fillMaxWidth()) {
             CheckRow(
                 "Stay connected in background",
                 "Receive while the app is closed and the laptop is nearby. Stops looking about a minute after the laptop leaves; sharing to Tonefer starts it again.",
@@ -178,16 +223,51 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
         }
 
         RetroWindow("Storage", Modifier.fillMaxWidth()) {
-            Text("Received files are kept in a private cache so photos open instantly. Saved copies in your gallery aren't affected.",
+            Text("What Tonefer keeps on this phone. Copies you saved to the gallery or Downloads aren't counted and aren't touched.",
                 color = tone.muted, fontSize = ts(12.5f))
+            Spacer(Modifier.height(10.dp))
+            val u = usage
+            val rows = listOf(
+                "Phone to phone files" to (u?.received ?: 0L),
+                "Folders you packed" to (u?.packed ?: 0L),
+                "Phone to phone history" to (u?.history ?: 0L),
+                "Cache (laptop files, previews)" to (u?.cache ?: 0L),
+            )
+            val max = rows.maxOf { it.second }.coerceAtLeast(1L)
+            rows.forEach { (label, bytes) -> StorageRow(label, bytes, bytes.toFloat() / max, u != null) }
+            if (u != null) Text("${u.receivedFiles} received file${if (u.receivedFiles == 1) "" else "s"} · ${u.messages} message${if (u.messages == 1) "" else "s"}",
+                color = tone.muted, fontSize = ts(11.5f), modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(12.dp))
-            RetroButton("Clear cache", icon = R.drawable.ic_trash, onClick = {
-                app.client.clearCache()
-                Toast.makeText(context, "Cache cleared", Toast.LENGTH_SHORT).show()
-            })
+            Row {
+                RetroButton("Clear cache", icon = R.drawable.ic_trash, modifier = Modifier.weight(1f), onClick = {
+                    app.client.clearCache()
+                    usageTick++
+                    Toast.makeText(context, "Cache cleared", Toast.LENGTH_SHORT).show()
+                })
+            }
         }
 
         RetroButton("About Tonefer", modifier = Modifier.fillMaxWidth(), onClick = onAbout)
+    }
+
+    if (confirmClear) Dialog(onDismissRequest = { confirmClear = false }) {
+        RetroWindow("Clear history", onClose = { confirmClear = false }) {
+            Text("Clear Phone to phone history?", fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text("Every message disappears here and on connected phones. You can keep the files other phones sent, or delete them too.", color = tone.muted, fontSize = ts(13f))
+            Spacer(Modifier.height(16.dp))
+            RetroButton("Clear, keep files", modifier = Modifier.fillMaxWidth(), onClick = {
+                confirmClear = false; app.host.clearHistory(false); usageTick++
+                Toast.makeText(context, "History cleared", Toast.LENGTH_SHORT).show()
+            })
+            Spacer(Modifier.height(8.dp))
+            RetroButton("Clear and delete files", danger = true, primary = true, modifier = Modifier.fillMaxWidth(), onClick = {
+                confirmClear = false; app.host.clearHistory(true); usageTick++
+                Toast.makeText(context, "History and files deleted", Toast.LENGTH_SHORT).show()
+            })
+            Spacer(Modifier.height(8.dp))
+            RetroButton("Cancel", modifier = Modifier.fillMaxWidth(), onClick = { confirmClear = false })
+        }
     }
 
     if (confirmUnpair) Dialog(onDismissRequest = { confirmUnpair = false }) {
@@ -206,6 +286,23 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
                     scope.launch { app.settings.update { it.copy(pairing = null) } }
                 })
             }
+        }
+    }
+}
+
+@Composable
+private fun StorageRow(label: String, bytes: Long, fraction: Float, ready: Boolean) {
+    val tone = LocalTone.current
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (ready) fraction else 0f,
+        androidx.compose.animation.core.tween(700), label = "storage")
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row {
+            Text(label, fontSize = ts(13f), modifier = Modifier.weight(1f))
+            Text(if (ready) com.pankqx.tonefer.util.Files.humanSize(bytes) else "…", fontSize = ts(13f), fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(5.dp))
+        Box(Modifier.fillMaxWidth().height(4.dp).background(tone.soft)) {
+            Box(Modifier.fillMaxWidth(shown).height(4.dp).background(tone.accent))
         }
     }
 }

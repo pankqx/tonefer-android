@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.12.0 — December 2026
+
+- **Phone to phone for many phones:** everyone who scans the code joins one room and sees each other at the top. Tap *Everyone* or one person to send privately; a lock shows on private messages
+- **Names:** set yours in Settings → You. Other phones and the laptop see it next to what you send
+- **Delete in the chat:** long-press or tap the bin. Delete for everyone (your own messages) or just for you
+- **Guest codes:** a separate code for someone you don't want in the room. They only get a private chat with you, and *End* cuts them off
+- **History is kept** between sessions, and the room code stays the same, so phones reconnect by themselves. *New room code* starts fresh
+- **Received tab:** every photo and video other phones sent, in a grid, opening in the reels viewer
+- **Gallery → Send** can go to the laptop or to the phones in Phone to phone
+- **Settings:** keep messages for 1, 7 or 30 days or forever, let others delete their own messages, delete files along with messages, clear the history, and a Storage card showing what Tonefer uses
+- Smoother chat: new messages slide in, nothing flickers, and a dropped download picks up where it stopped
+
 ## 1.11.0 — December 2026
 
 - Pick your colours: Settings → Appearance → *Colours* offers **Moss**, **Klein** (ultramarine and marigold) and **Dusk** (plum, lilac and apricot), each in light and dark

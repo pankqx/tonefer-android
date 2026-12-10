@@ -211,8 +211,12 @@ class ToneferClient(
 
     /** Opens the WebSocket and suspends until it closes. Returns the close code. */
     private suspend fun runSocket(p: Pairing): Int = suspendCancellableCoroutine { cont ->
-        val req = Request.Builder().url("ws://${p.host}:${p.port}/ws?t=${p.token}").build()
+        val req = Request.Builder().url("ws://${p.host}:${p.port}/ws?t=${p.token}&d=$device").build()
         val ws = http.newWebSocket(req, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send(Box.sealJson(p.key, JSONObject().put("type", "me").put("device", device).put("name", myName())))
+            }
+
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val msg = try { Box.openJson(p.key, text) } catch (_: Exception) { return }
                 handle(p, msg)
@@ -240,7 +244,9 @@ class ToneferClient(
             "hello" -> {
                 val arr = msg.optJSONArray("items")
                 val list = buildList { if (arr != null) for (i in 0 until arr.length()) add(Item.from(arr.getJSONObject(i))) }
-                _items.value = list
+                _items.value = list.filterNot { it.id in hidden }
+                val f = msg.optJSONArray("features")
+                features = buildSet { if (f != null) for (i in 0 until f.length()) add(f.getString(i)) }
                 val laptop = msg.optString("host", "Laptop")
                 awaySince = 0L
                 _conn.value = Conn.Online(p.host, laptop)
@@ -251,8 +257,9 @@ class ToneferClient(
             }
             "item" -> {
                 val item = Item.from(msg.getJSONObject("item"))
+                if (_items.value.any { it.id == item.id }) return
                 _items.update { it + item }
-                if (!item.fromPhone) scope.launch { onIncoming?.invoke(item) }
+                if (!item.isMine(device)) scope.launch { onIncoming?.invoke(item) }
             }
             "deleted" -> {
                 val id = msg.optString("id")
@@ -264,6 +271,47 @@ class ToneferClient(
     }
 
     val isOnline get() = _conn.value is Conn.Online
+
+    // ------------------------------------------------------------------ people and delete
+    /** This phone's id in chats (protocol "names"), made once and kept. */
+    val device: String by lazy {
+        settings.current.deviceId.ifEmpty {
+            val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+            scope.launch { settings.update { it.copy(deviceId = id) } }
+            id
+        }
+    }
+
+    fun myName(): String = settings.current.myName.ifBlank { android.os.Build.MODEL ?: "Android" }
+
+    /** What the laptop understands (from hello): "names", "private", "delete". */
+    @Volatile var features: Set<String> = emptySet()
+        private set
+
+    fun isMine(item: Item) = item.isMine(device)
+
+    /** Tells the laptop this phone's new name. */
+    fun announceName() {
+        val p = settings.current.pairing ?: return
+        socket?.send(Box.sealJson(p.key, JSONObject().put("type", "me").put("device", device).put("name", myName())))
+    }
+
+    /** Delete for everyone: the laptop removes it everywhere (only for what this phone sent). */
+    fun deleteForEveryone(item: Item): Boolean {
+        val p = settings.current.pairing ?: return false
+        if ("delete" !in features || !isMine(item)) return false
+        return socket?.send(Box.sealJson(p.key, JSONObject().put("type", "delete").put("id", item.id))) == true
+    }
+
+    private val hiddenPrefs by lazy { context.getSharedPreferences("hidden", android.content.Context.MODE_PRIVATE) }
+    private val hidden: MutableSet<String> by lazy { java.util.Collections.synchronizedSet(hiddenPrefs.getStringSet("ids", emptySet())!!.toMutableSet()) }
+
+    /** Delete for me: hidden on this phone only. */
+    fun hide(item: Item) {
+        hidden += item.id
+        hiddenPrefs.edit().putStringSet("ids", HashSet(hidden.toList().takeLast(2000))).apply()
+        _items.update { list -> list.filterNot { it.id == item.id } }
+    }
 
     suspend fun awaitOnline(timeoutMs: Long = 12_000): Boolean {
         start()
@@ -378,7 +426,7 @@ class ToneferClient(
         p: Pairing, f: Outgoing, name: String, mime: String, input: InputStream, size: Long,
         zip: String?, onBytes: (Long) -> Unit,
     ): Boolean {
-        val meta = JSONObject().put("name", name).put("mime", mime).put("size", size)
+        val meta = JSONObject().put("name", name).put("mime", mime).put("size", size).put("device", device).put("by", myName())
         if (zip != null) meta.put("zip", zip).put("path", f.path ?: name)
         val (code, start) = post(p, "/api/upload/start", sealedBody(p, meta))
         if (code == 404 || code == 405) { if (zip == null) return false else throw Fatal("Update Tonefer on your laptop to send zips") }
@@ -482,7 +530,7 @@ class ToneferClient(
         var zip: String? = null
         return try {
             val total = files.sumOf { it.size.coerceAtLeast(0) }
-            val (code, z) = post(p, "/api/zip/start", sealedBody(p, JSONObject().put("name", zipName).put("files", files.size).put("size", total)))
+            val (code, z) = post(p, "/api/zip/start", sealedBody(p, JSONObject().put("name", zipName).put("files", files.size).put("size", total).put("device", device).put("by", myName())))
             if (code == 404 || code == 405) throw Fatal("Update Tonefer on your laptop to send zips")
             if (code !in 200..299) throw Fatal("Laptop refused the transfer ($code)")
             zip = z.getString("zip")
