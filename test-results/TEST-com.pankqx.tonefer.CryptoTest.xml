@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.pankqx.tonefer.CryptoTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-11T13:52:36" hostname="ip-10-0-130-20" time="0.066">
+  <properties/>
+  <testcase name="chunkHeaderMatchesLaptop" classname="com.pankqx.tonefer.CryptoTest" time="0.004"/>
+  <testcase name="sealMatchesPyNaCl" classname="com.pankqx.tonefer.CryptoTest" time="0.024"/>
+  <testcase name="parsesPairingLinks" classname="com.pankqx.tonefer.CryptoTest" time="0.011"/>
+  <testcase name="tokenMatchesLaptop" classname="com.pankqx.tonefer.CryptoTest" time="0.003"/>
+  <testcase name="randomRoundTrip" classname="com.pankqx.tonefer.CryptoTest" time="0.022"/>
+  <testcase name="openMatchesPyNaCl" classname="com.pankqx.tonefer.CryptoTest" time="0.0"/>
+  <testcase name="chunkRoundTrip" classname="com.pankqx.tonefer.CryptoTest" time="0.001"/>
+  <testcase name="tamperedDataIsRejected" classname="com.pankqx.tonefer.CryptoTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
