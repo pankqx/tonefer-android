@@ -15,8 +15,9 @@ import java.io.File
 object Files {
 
     /** Copies a received file into Pictures/Tonefer, Movies/Tonefer or Download/Tonefer. Returns a user-facing folder name. */
-    fun saveToDevice(context: Context, file: File, name: String, mime: String): String {
-        val (collection, folder) = when {
+    /** Saves a copy to Pictures/Tonefer, Movies/Tonefer or Download/Tonefer, in a sub-folder per person when [person] is given. */
+    fun saveToDevice(context: Context, file: File, name: String, mime: String, person: String? = null): String {
+        val (collection, base) = when {
             mime.startsWith("image/") -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to
                 "${Environment.DIRECTORY_PICTURES}/Tonefer"
             mime.startsWith("video/") -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to
@@ -24,6 +25,8 @@ object Files {
             else -> MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to
                 "${Environment.DIRECTORY_DOWNLOADS}/Tonefer"
         }
+        val sub = person?.trim()?.replace(Regex("[\\\\/:*?\"<>|\u0000-\u001f]"), "_")?.take(60)?.ifBlank { null }
+        val folder = if (sub != null) "$base/$sub" else base
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)

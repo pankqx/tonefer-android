@@ -92,6 +92,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.pankqx.tonefer.ui.components.JumpToLatest
 import com.pankqx.tonefer.R
 import com.pankqx.tonefer.ToneferApp
 import com.pankqx.tonefer.data.Item
@@ -126,7 +127,7 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
-private enum class Tab { CHAT, RECEIVED }
+private enum class Tab { CHAT, RECEIVED, PEOPLE }
 
 /**
  * Phone to phone: a QR code for other phones' cameras, then a chat everyone in the room shares.
@@ -145,6 +146,8 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
     val items = remember(allItems, hidden) { allItems.filterNot { it.id in hidden } }
     val transfers by host.transfers.collectAsState()
     val people by host.people.collectAsState()
+    val contacts by host.contacts.collectAsState()
+    var person by remember { mutableStateOf<PhoneHost.Contact?>(null) }
     val codes by host.codes.collectAsState()
     val message by host.messages.collectAsState()
     var showCode by rememberSaveable { mutableStateOf(false) }
@@ -166,7 +169,10 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
     LaunchedEffect(message) {
         message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); host.consumeMessage() }
     }
-    LaunchedEffect(items.size) { if (items.isNotEmpty()) list.animateScrollToItem(items.lastIndex) }
+    // One person's page: just what they sent you, or what you sent only them.
+    val shown = remember(items, person) { person?.let { p -> items.filter { it.from == p.id || it.to == p.id } } ?: items }
+    // Opens at the newest message and follows new ones, like a messenger.
+    val follow = com.pankqx.tonefer.ui.components.rememberChatFollow(list, shown.size, shown.lastOrNull()?.from == "host")
     // As soon as someone connects, swap the big code for the conversation.
     LaunchedEffect(state.guests) { if (state.guests > 0) showCode = false }
     // Someone you were writing to left: back to everyone.
@@ -200,10 +206,11 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
         items.filter { (it.isImage || it.isVideo) && !it.isText }.mapNotNull { item -> host.fileFor(item)?.let { item to it } }
     }
 
-    BackHandler(enabled = viewing != null || showCode || tab != Tab.CHAT) {
+    BackHandler(enabled = viewing != null || showCode || tab != Tab.CHAT || person != null) {
         when {
             viewing != null -> viewing = null
             showCode -> showCode = false
+            person != null -> person = null
             else -> tab = Tab.CHAT
         }
     }
@@ -287,13 +294,24 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TabChip("Chat", items.size, tab == Tab.CHAT) { tab = Tab.CHAT }
                         TabChip("Received", media.size, tab == Tab.RECEIVED) { tab = Tab.RECEIVED }
+                        TabChip("People", contacts.size, tab == Tab.PEOPLE) { tab = Tab.PEOPLE }
                     }
-                    if (tab == Tab.CHAT) LazyColumn(
+                    if (tab == Tab.CHAT) person?.let { p ->
+                        PersonBar(p, onSend = if (people.any { it.id == p.id }) {
+                            { target = PhoneHost.Target(p.session, p.id, p.name) }
+                        } else null, onClose = { person = null })
+                    }
+                    if (tab == Tab.CHAT) Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
                         state = list,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (shown.isEmpty() && person != null) item {
+                            Text("Nothing from ${person?.name} yet.", color = tone.muted, fontSize = ts(13f), textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(top = 48.dp))
+                        }
                         if (items.isEmpty()) item {
                             Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("Connected", fontWeight = FontWeight.SemiBold, fontSize = ts(17f))
@@ -302,7 +320,7 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
                                     color = tone.muted, fontSize = ts(13f), textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 300.dp))
                             }
                         }
-                        items(items, key = { it.id }) {
+                        items(shown, key = { it.id }) {
                             Box(Modifier.animateItem(fadeInSpec = tween(260), placementSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow))) {
                                 HostSlip(app, it, people, onDelete = { deleting = it }, onOpen = { item ->
                                     val i = media.indexOfFirst { m -> m.first.id == item.id }
@@ -310,7 +328,12 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
                                 })
                             }
                         }
-                    } else ReceivedGrid(media, Modifier.weight(1f)) { viewing = it }
+                    }
+                    JumpToLatest(follow)
+                    } else if (tab == Tab.RECEIVED) ReceivedGrid(media, Modifier.weight(1f)) { viewing = it }
+                    else PeopleList(contacts, items, Modifier.weight(1f),
+                        onOpen = { person = it; tab = Tab.CHAT },
+                        onForget = { host.forget(it.id) })
                 }
             }
         }
@@ -392,7 +415,7 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
                 val (item, file) = media.firstOrNull { it.first.id.hashCode().toLong() == m.id } ?: return@Reels
                 app.scope.launch {
                     val msg = try {
-                        "Saved to " + withContext(Dispatchers.IO) { Files.saveToDevice(context, file, item.name ?: file.name, item.mime ?: "application/octet-stream") }
+                        "Saved to " + withContext(Dispatchers.IO) { Files.saveToDevice(context, file, item.name ?: file.name, item.mime ?: "application/octet-stream", if (app.settings.current.byPerson) item.by else null) }
                     } catch (e: Exception) { "Couldn't save: ${e.message}" }
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
@@ -430,6 +453,78 @@ private fun TabChip(label: String, count: Int, selected: Boolean, onClick: () ->
             Spacer(Modifier.width(6.dp))
             Text("$count", fontSize = ts(11f), color = if (selected) tone.paper.copy(alpha = .7f) else tone.muted)
         }
+    }
+}
+
+/** Everyone who has joined this phone's room, newest first. Tap one for their page. */
+@Composable
+private fun PeopleList(contacts: List<PhoneHost.Contact>, items: List<Item>, modifier: Modifier, onOpen: (PhoneHost.Contact) -> Unit, onForget: (PhoneHost.Contact) -> Unit) {
+    val tone = LocalTone.current
+    if (contacts.isEmpty()) {
+        Column(modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("No one yet", fontWeight = FontWeight.SemiBold, fontSize = ts(16f))
+            Spacer(Modifier.height(6.dp))
+            Text("Phones that join are remembered here with what they sent, so you can find it later.",
+                color = tone.muted, fontSize = ts(13f), textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 280.dp))
+        }
+        return
+    }
+    var forgetting by remember { mutableStateOf<PhoneHost.Contact?>(null) }
+    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(contacts, key = { it.id }) { c ->
+            val theirs = items.filter { it.from == c.id }
+            val photos = theirs.count { it.isImage || it.isVideo }
+            val files = theirs.count { !it.isText && !it.isImage && !it.isVideo }
+            val notes = theirs.count { it.isText }
+            Row(
+                Modifier.fillMaxWidth().background(tone.paper).border(1.dp, tone.line).clickableNoRipple { onOpen(c) }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                com.pankqx.tonefer.ui.components.Avatar(c.name, c.id, size = 36, online = c.online)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = ts(15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(
+                            if (c.online) "Here now" else "Seen " + android.text.format.DateUtils.getRelativeTimeSpanString(c.last).toString().lowercase(),
+                            photos.takeIf { it > 0 }?.let { "$it photo" + if (it == 1) "" else "s" },
+                            files.takeIf { it > 0 }?.let { "$it file" + if (it == 1) "" else "s" },
+                            notes.takeIf { it > 0 }?.let { "$it note" + if (it == 1) "" else "s" },
+                        ).joinToString(" · "),
+                        color = tone.muted, fontSize = ts(12f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!c.online) Text("FORGET", fontSize = ts(10.5f), letterSpacing = 1.sp, color = tone.muted,
+                    modifier = Modifier.clickableNoRipple { forgetting = c }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp))
+            }
+        }
+    }
+    forgetting?.let { c ->
+        com.pankqx.tonefer.ui.components.ConfirmDialog(
+            title = "Forget ${c.name}?",
+            text = "They come off this list. Their messages and saved files stay.",
+            confirm = "Forget",
+            onConfirm = { forgetting = null; onForget(c) },
+            onDismiss = { forgetting = null },
+        )
+    }
+}
+
+/** Shown above the chat while it's filtered to one person. */
+@Composable
+private fun PersonBar(p: PhoneHost.Contact, onSend: (() -> Unit)?, onClose: () -> Unit) {
+    val tone = LocalTone.current
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(tone.paper).border(1.dp, tone.line).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        com.pankqx.tonefer.ui.components.Avatar(p.name, p.id, size = 24, online = p.online)
+        Spacer(Modifier.width(8.dp))
+        Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = ts(13.5f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (onSend != null) Text("SEND PRIVATELY", fontSize = ts(10.5f), letterSpacing = 1.sp, color = tone.accent, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickableNoRipple(onSend).padding(horizontal = 8.dp, vertical = 4.dp))
+        Text("EVERYONE", fontSize = ts(10.5f), letterSpacing = 1.sp, color = tone.muted,
+            modifier = Modifier.clickableNoRipple(onClose).padding(start = 8.dp, top = 4.dp, bottom = 4.dp))
     }
 }
 
@@ -669,7 +764,7 @@ private fun HostSlip(app: ToneferApp, item: Item, people: List<PhoneHost.Person>
                     Action("SAVE") {
                         app.scope.launch {
                             val msg = try {
-                                "Saved to " + withContext(Dispatchers.IO) { Files.saveToDevice(context, file, item.name ?: file.name, item.mime ?: "application/octet-stream") }
+                                "Saved to " + withContext(Dispatchers.IO) { Files.saveToDevice(context, file, item.name ?: file.name, item.mime ?: "application/octet-stream", if (app.settings.current.byPerson) item.by else null) }
                             } catch (e: Exception) { "Couldn't save: ${e.message}" }
                             withContext(Dispatchers.Main) { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
                         }

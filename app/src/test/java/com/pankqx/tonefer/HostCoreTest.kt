@@ -79,6 +79,20 @@ class HostCoreTest {
         assertTrue(item.file.readBytes().contentEquals(data))
     }
 
+    @Test fun filesFromAPersonGoInTheirFolderAndTheyAreRemembered() {
+        val data = "hello".toByteArray()
+        val (_, start) = call("POST", "/api/upload/start",
+            sealJson("""{"name":"note.txt","mime":"text/plain","size":${data.size},"device":"ab12","by":"Asha"}"""))
+        val tid = field(String(start), "id")
+        val header = ByteBuffer.allocate(21).put(tid.toByteArray()).putInt(0).put(1).array()
+        assertEquals(200, call("POST", "/api/upload/$tid/0", SecretBox.seal(key, header + data)).first)
+        val item = synchronized(got) { got.single() }
+        assertEquals("Asha", item.file.parentFile!!.name)
+        assertEquals(listOf("Asha"), host.contacts().map { it.name })
+        host.forget("ab12")
+        assertTrue(host.contacts().isEmpty())
+    }
+
     @Test fun framedDownloadMatches() {
         val f = File(dir, "out.bin").apply { writeBytes(ByteArray(2_500_000) { (it % 251).toByte() }) }
         val item = host.sendFile(f, "out.bin", "application/octet-stream")

@@ -70,6 +70,9 @@ class PhoneHost(private val app: ToneferApp) {
         companion object { val EVERYONE = Target() }
     }
 
+    /** A remembered person: their name, when they were last here, what they sent. */
+    data class Contact(val id: String, val name: String, val session: String?, val last: Long, val online: Boolean)
+
     data class Usage(val received: Long, val receivedFiles: Int, val packed: Long, val history: Long, val messages: Int, val cache: Long)
 
     private val _state = MutableStateFlow(State())
@@ -82,6 +85,8 @@ class PhoneHost(private val app: ToneferApp) {
     val people: StateFlow<List<Person>> = _people.asStateFlow()
     private val _codes = MutableStateFlow<List<GuestCode>>(emptyList())
     val codes: StateFlow<List<GuestCode>> = _codes.asStateFlow()
+    private val _contacts = MutableStateFlow<List<Contact>>(emptyList())
+    val contacts: StateFlow<List<Contact>> = _contacts.asStateFlow()
     private val _messages = MutableStateFlow<String?>(null)
     /** One-off messages for a toast (cleared by the screen after showing). */
     val messages: StateFlow<String?> = _messages.asStateFlow()
@@ -101,8 +106,9 @@ class PhoneHost(private val app: ToneferApp) {
     init {
         // Name and history settings apply at once, also while running.
         app.scope.launch {
-            app.settings.state.map { Triple(name(it), it.keepHistory, it.guestsDelete) }.distinctUntilChanged().collect { (n, keep, del) ->
-                core?.apply { setHostName(n); setKeepHistory(keep); setGuestsMayDelete(del) }
+            app.settings.state.map { listOf(name(it), it.keepHistory, it.guestsDelete, it.byPerson) }.distinctUntilChanged().collect { v ->
+                val n = v[0] as String
+                core?.apply { setHostName(n); setKeepHistory(v[1] as Boolean); setGuestsMayDelete(v[2] as Boolean); setByPerson(v[3] as Boolean) }
                 _state.update { it.copy(name = n) }
             }
         }
@@ -136,12 +142,14 @@ class PhoneHost(private val app: ToneferApp) {
         val c = HostCore(dir, { path -> app.assets.open("web/$path").use { it.readBytes() } }, Listener(), name(s), roomKey) { ref -> resolve(ref) }
         c.setKeepHistory(s.keepHistory)
         c.setGuestsMayDelete(s.guestsDelete)
+        c.setByPerson(s.byPerson)
         if (roomKey == null) app.scope.launch { app.settings.update { it.copy(roomKey = c.keyB64Url()) } }
         core = c
         synchronized(received) { received.clear(); c.items().forEach { it.file?.let { f -> received[it.id] = f } } }
         _items.value = c.items().map(::toItem)
         _state.update { it.copy(key = c.keyB64Url(), name = name(s)) }
         refreshCodes()
+        refreshContacts()
         prune()
         return c
     }
@@ -195,6 +203,23 @@ class PhoneHost(private val app: ToneferApp) {
         open().endGuest(id)
         refreshCodes()
         _items.update { list -> list.filterNot { it.session == id } }
+    }
+
+    private fun refreshContacts() {
+        val c = core ?: return
+        val online = c.peers().map { it.id }.toSet()
+        _contacts.value = c.contacts().map { Contact(it.id, it.name, it.session, it.last, it.id in online) }
+    }
+
+    fun forget(id: String) {
+        core?.forget(id)
+        refreshContacts()
+    }
+
+    /** Files already copied into Phone to phone's folder (from Share → Tonefer). */
+    fun sendStaged(files: List<Pair<File, String>>, target: Target = Target.EVERYONE) {
+        val c = core ?: return
+        for ((f, mime) in files) c.sendSource(f.name, mime, f.length(), 0, null, "file:${f.absolutePath}", target.session, target.to)
     }
 
     private fun refreshCodes() {
@@ -369,6 +394,7 @@ class PhoneHost(private val app: ToneferApp) {
         override fun onPeers(peers: List<HostCore.Peer>) {
             _people.value = peers.map { Person(it.id, it.name, it.session, it.sessionName) }
             refreshCodes()
+            refreshContacts()
         }
 
         override fun onProgress(id: String, label: String, name: String, done: Long, total: Long, bytesPerSecond: Double) =
@@ -390,7 +416,9 @@ class PhoneHost(private val app: ToneferApp) {
         val wantSave = (item.isImage || item.isVideo) && s.autoSavePhotos || (!item.isText && !item.isImage && !item.isVideo && s.autoSaveFiles)
         if (wantSave && file != null) {
             try {
-                savedTo = withContext(Dispatchers.IO) { Files.saveToDevice(app, file, item.name ?: file.name, item.mime ?: "application/octet-stream") }
+                savedTo = withContext(Dispatchers.IO) {
+                    Files.saveToDevice(app, file, item.name ?: file.name, item.mime ?: "application/octet-stream", if (s.byPerson) item.by else null)
+                }
             } catch (_: Exception) { }
         }
         if (!app.inForeground && s.notify) Notifications.incoming(app, item, item.by ?: "another phone", s.vibrate, savedTo)

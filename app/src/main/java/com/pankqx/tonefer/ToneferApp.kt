@@ -112,7 +112,7 @@ class ToneferApp : Application() {
         if (wantSave) {
             try {
                 val file = client.fileFor(item)
-                savedTo = Files.saveToDevice(this, file, item.name ?: file.name, item.mime ?: "application/octet-stream")
+                savedTo = Files.saveToDevice(this, file, item.name ?: file.name, item.mime ?: "application/octet-stream", if (s.byPerson && item.fromPhone) item.by else null)
             } catch (_: Exception) { }
         }
 

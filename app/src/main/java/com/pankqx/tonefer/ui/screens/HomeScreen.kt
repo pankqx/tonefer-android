@@ -69,6 +69,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import com.pankqx.tonefer.ui.components.JumpToLatest
 import com.pankqx.tonefer.R
 import com.pankqx.tonefer.ToneferApp
 import com.pankqx.tonefer.data.Item
@@ -141,7 +142,9 @@ fun HomeScreen(app: ToneferApp, onSettings: () -> Unit, onHelp: () -> Unit, onAb
     }
 
     val entries = remember(items) { withDays(items) }
-    LaunchedEffect(entries.size) { if (entries.isNotEmpty()) list.animateScrollToItem(entries.lastIndex) }
+    // Opens at the newest message and follows new ones, like a messenger.
+    val follow = com.pankqx.tonefer.ui.components.rememberChatFollow(list, entries.size,
+        (entries.lastOrNull() as? Entry.Msg)?.item?.let { app.client.isMine(it) } == true)
 
     fun sendUris(uris: List<android.net.Uri>) {
         if (uris.isEmpty()) return
@@ -268,9 +271,10 @@ fun HomeScreen(app: ToneferApp, onSettings: () -> Unit, onHelp: () -> Unit, onAb
         }
 
         // ---- timeline ----
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
             state = list,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -283,6 +287,8 @@ fun HomeScreen(app: ToneferApp, onSettings: () -> Unit, onHelp: () -> Unit, onAb
                     is Entry.Msg -> Slip(app, e.item, onOpenImage = { viewing = it })
                 }
             }
+        }
+        JumpToLatest(follow)
         }
 
         // ---- uploads in flight ----
@@ -534,7 +540,7 @@ private fun Slip(app: ToneferApp, item: Item, onOpenImage: (Item) -> Unit) {
                                 pendingSave.value = it
                                 saveAs.launch(item.name ?: it.name)
                             } else {
-                                val folder = withContext(Dispatchers.IO) { Files.saveToDevice(context, it, item.name ?: it.name, item.mime ?: "application/octet-stream") }
+                                val folder = withContext(Dispatchers.IO) { Files.saveToDevice(context, it, item.name ?: it.name, item.mime ?: "application/octet-stream", if (app.settings.current.byPerson && item.fromPhone) item.by else null) }
                                 Toast.makeText(context, "Saved to $folder", Toast.LENGTH_SHORT).show()
                             }
                         }
@@ -665,7 +671,7 @@ private fun ImageViewer(app: ToneferApp, item: Item, onClose: () -> Unit) {
                         val f = file ?: return@RetroButton
                         scope.launch {
                             try {
-                                val folder = withContext(Dispatchers.IO) { Files.saveToDevice(context, f, item.name ?: f.name, item.mime ?: "image/jpeg") }
+                                val folder = withContext(Dispatchers.IO) { Files.saveToDevice(context, f, item.name ?: f.name, item.mime ?: "image/jpeg", if (app.settings.current.byPerson && item.fromPhone) item.by else null) }
                                 Toast.makeText(context, "Saved to $folder", Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) { Toast.makeText(context, "Couldn't save", Toast.LENGTH_SHORT).show() }
                         }

@@ -167,6 +167,8 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
         RetroWindow("Phone to phone", Modifier.fillMaxWidth()) {
             CheckRow("Keep the history", "Messages and files stay after you stop, and phones see them when they reconnect", s.keepHistory) { v -> set { it.copy(keepHistory = v) } }
             DashedDivider()
+            CheckRow("A folder for each person", "Photos and files from other phones are saved in a folder named after who sent them", s.byPerson) { v -> set { it.copy(byPerson = v) } }
+            DashedDivider()
             ChoiceRow("Keep messages for", com.pankqx.tonefer.data.KeepFor.entries.map { it to it.label }, s.keepFor, { v -> set { it.copy(keepFor = v) } },
                 subtitle = "Older messages are removed for everyone. Saved photos stay in your gallery")
             DashedDivider()

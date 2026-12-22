@@ -87,6 +87,16 @@ public final class HostCore {
         }
     }
 
+    /** Someone whose phone told us its name, kept after they leave. */
+    public static final class Contact {
+        public final String id;
+        public volatile String name, session;
+        public volatile long first, last;
+        Contact(String id, String name, String session, long first, long last) {
+            this.id = id; this.name = name; this.session = session; this.first = first; this.last = last;
+        }
+    }
+
     /** The room (id null) or one guest code. */
     public static final class Session {
         public final String id, name;
@@ -179,6 +189,8 @@ public final class HostCore {
     private final Map<String, Session> guests = new ConcurrentHashMap<>();
     private volatile boolean keepHistory = true;
     private volatile boolean guestsMayDelete = true;
+    private volatile boolean byPerson = true;
+    private final Map<String, Contact> contacts = new ConcurrentHashMap<>();
 
     private ServerSocket server;
     private ExecutorService pool;
@@ -280,6 +292,35 @@ public final class HostCore {
     public String hostName() { return hostName; }
     public void setKeepHistory(boolean keep) { keepHistory = keep; save(); }
     public void setGuestsMayDelete(boolean may) { guestsMayDelete = may; }
+    /** Received files from a named phone go in received/<name>/ (default on). */
+    public void setByPerson(boolean on) { byPerson = on; }
+
+    /** Everyone seen so far, most recent first. */
+    public List<Contact> contacts() {
+        List<Contact> out = new ArrayList<>(contacts.values());
+        out.sort((a, b) -> Long.compare(b.last, a.last));
+        return out;
+    }
+
+    public void forget(String id) {
+        if (contacts.remove(id) != null) saveContacts();
+    }
+
+    private void seen(String device, String name, String session) {
+        if (device == null || name == null || name.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        Contact c = contacts.get(device);
+        boolean changed = c == null || !name.equals(c.name) || !java.util.Objects.equals(session, c.session);
+        if (c == null) { c = new Contact(device, name, session, now, now); contacts.put(device, c); }
+        c.name = name; c.session = session;
+        if (changed || now - c.last > 60_000) { c.last = now; saveContacts(); }
+    }
+
+    /** Where a received file goes: received/, or received/<sender's name>/. */
+    private File receivedDir(String by) {
+        File base = new File(dir, "received");
+        return byPerson && by != null && !by.isEmpty() ? new File(base, safeName(by)) : base;
+    }
 
     public List<Item> items() { return Collections.unmodifiableList(items); }
     public int guests() { return sockets.size(); }
@@ -750,7 +791,7 @@ public final class HostCore {
                 inc.close();
                 inc.done = true;
                 if (z == null) {
-                    File dest = unique(new File(dir, "received"), inc.name);
+                    File dest = unique(receivedDir(inc.by), inc.name);
                     if (!inc.part.renameTo(dest)) throw new Fail(500, "Couldn't save the file");
                     Item it = new Item(newId(), "file", "phone", null, dest.getName(), inc.mime, dest.length(), 0, dest,
                         null, null, inc.from, inc.by, inc.to, inc.session.id, 0);
@@ -846,7 +887,7 @@ public final class HostCore {
             if (busy != null && !busy.done) { json(out, 409, "{\"ok\":false,\"busy\":" + Json.quote(busy.id) + ",\"next\":" + busy.next + "}"); return true; }
             z.closeEntry();
             z.zos.close();
-            File dest = unique(new File(dir, "received"), z.name);
+            File dest = unique(receivedDir(z.by), z.name);
             if (!z.part.renameTo(dest)) throw new Fail(500, "Couldn't save the zip");
             Item it = new Item(newId(), "file", "phone", null, dest.getName(), "application/zip", dest.length(), z.count, dest,
                 null, null, z.from, z.by, z.to, z.session.id, 0);
@@ -1048,6 +1089,7 @@ public final class HostCore {
             if (d.matches("[0-9a-f]{1,32}")) ws.device = d;
             String n = Json.str(m, "name", "").trim().replaceAll("\\s+", " ");
             ws.name = n.isEmpty() ? "Phone" : n.length() > 40 ? n.substring(0, 40) : n;
+            seen(ws.device, ws.name, ws.session.id);
             peersChanged(ws.session);
         } else if ("delete".equals(type)) {
             String id = Json.str(m, "id", "");
@@ -1073,7 +1115,9 @@ public final class HostCore {
         String d = Json.str(m, "device", "");
         String by = Json.str(m, "by", "").trim();
         if (by.length() > 40) by = by.substring(0, 40);
-        return new String[] { d.matches("[0-9a-f]{1,32}") ? d : null, by.isEmpty() ? null : by, validTo(Json.str(m, "to", ""), ses) };
+        String device = d.matches("[0-9a-f]{1,32}") ? d : null;
+        if (device != null && !by.isEmpty()) seen(device, by, ses.id);
+        return new String[] { device, by.isEmpty() ? null : by, validTo(Json.str(m, "to", ""), ses) };
     }
 
     /** "host" or a phone connected to the same session; anything else means everyone. */
@@ -1159,6 +1203,24 @@ public final class HostCore {
         }
     }
 
+    private void saveContacts() {
+        StringBuilder b = new StringBuilder("[");
+        boolean first = true;
+        for (Contact c : contacts.values()) {
+            if (!first) b.append(',');
+            b.append("{\"id\":").append(Json.quote(c.id)).append(",\"name\":").append(Json.quote(c.name))
+                .append(",\"first\":").append(c.first).append(",\"last\":").append(c.last);
+            if (c.session != null) b.append(",\"session\":").append(Json.quote(c.session));
+            b.append('}');
+            first = false;
+        }
+        synchronized (saveLock) {
+            try (FileOutputStream o = new FileOutputStream(new File(dir, "contacts.json"))) {
+                o.write(b.append(']').toString().getBytes(StandardCharsets.UTF_8));
+            } catch (IOException ignored) { }
+        }
+    }
+
     private void saveGuests() {
         StringBuilder b = new StringBuilder("[");
         boolean first = true;
@@ -1176,6 +1238,15 @@ public final class HostCore {
 
     @SuppressWarnings("unchecked")
     private void load() {
+        try {
+            Object c = Json.parse(readText(new File(dir, "contacts.json")));
+            if (c instanceof List) for (Object o : (List<Object>) c) {
+                Map<String, Object> m = (Map<String, Object>) o;
+                String id = Json.str(m, "id", "");
+                if (!id.isEmpty()) contacts.put(id, new Contact(id, Json.str(m, "name", "Phone"), (String) m.get("session"),
+                    Json.num(m, "first", 0), Json.num(m, "last", 0)));
+            }
+        } catch (Exception ignored) { }
         try {
             Object g = Json.parse(readText(new File(dir, "guests.json")));
             if (g instanceof List) for (Object o : (List<Object>) g) {

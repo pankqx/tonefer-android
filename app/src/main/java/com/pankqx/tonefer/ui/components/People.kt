@@ -115,3 +115,20 @@ fun DeleteDialog(title: String, canEveryone: Boolean, everyoneNote: String, onEv
         }
     }
 }
+
+/** A plain yes/no question with one button that does it. */
+@Composable
+fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val tone = LocalTone.current
+    Dialog(onDismissRequest = onDismiss) {
+        RetroWindow(confirm, onClose = onDismiss) {
+            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 3)
+            Spacer(Modifier.height(6.dp))
+            Text(text, color = tone.muted, fontSize = ts(12.5f))
+            Spacer(Modifier.height(16.dp))
+            RetroButton(confirm, primary = true, modifier = Modifier.fillMaxWidth(), onClick = onConfirm)
+            Spacer(Modifier.height(8.dp))
+            RetroButton("Cancel", modifier = Modifier.fillMaxWidth(), onClick = onDismiss)
+        }
+    }
+}
