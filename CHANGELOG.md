@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.13.0 — December 2026
+
+- **Chats open at the newest message**, like WhatsApp, on the laptop chat and in Phone to phone. They stay at the bottom while photos load and messages arrive; scroll up and a round ↓ button counts what's new
+- **Share to someone with no app:** *Share → Tonefer* from any app now asks *My laptop* or *Another phone (no app needed)*. The second starts Phone to phone and shows the code; they scan it with their camera
+- **People tab** in Phone to phone: everyone who has joined, with what they sent and when you last saw them. Tap one for their page, send privately, or forget them
+- **A folder for each person:** photos and files from other phones save to `Pictures/Tonefer/<name>` (Settings → *Phone to phone*)
+- On the page other phones see: a People button groups what they received by who sent it, and **Save all** downloads one person's files as one zip
+
 ## 1.12.0 — December 2026
 
 - **Phone to phone for many phones:** everyone who scans the code joins one room and sees each other at the top. Tap *Everyone* or one person to send privately; a lock shows on private messages

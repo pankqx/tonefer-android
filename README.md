@@ -22,13 +22,13 @@ The Android companion to [Tonefer](https://github.com/pankqx/tonefer). Share not
 
 | | |
 |---|---|
-| **Share → Tonefer** | Send from Gallery, Files, Chrome or any app in one tap, without opening Tonefer. |
+| **Share → Tonefer** | Send from Gallery, Files, Chrome or any app in one tap: to your laptop, or to another phone that has no app (it scans a code). |
 | **Finds your laptop** | Pair once by QR code. Tonefer then finds the laptop by itself on your hotspot, USB tethering or Wi‑Fi, even when its address changes. |
 | **Background delivery** | Notes and photos from the laptop arrive while the app is closed, with *Copy* on note notifications. |
 | **Auto-save & auto-copy** | Photos go to `Pictures/Tonefer` and notes to the clipboard, each optional. |
 | **End-to-end encrypted** | XSalsa20‑Poly1305 (NaCl `secretbox`) with a 256‑bit key exchanged only through the QR code. No servers or accounts. |
 | **Customisable** | Theme, text size, typeface, background, window style, photo quality, notifications and background connection. |
-| **Phone to phone** | No laptop needed: show a QR code and any other phone (iPhone too) scans it with its camera. Notes, photos, files and folders go straight between the phones, encrypted, over the hotspot. |
+| **Phone to phone** | No laptop needed: show a QR code and any other phone (iPhone too) scans it with its camera. Notes, photos, files and folders go straight between the phones, encrypted, over the hotspot. A People tab shows who sent what, and each person gets their own folder. |
 | **Old-school by design** | Paper-and-ink windows with pinstriped title bars and IBM Plex Mono, matching the laptop app. |
 
 ## Install
@@ -60,7 +60,7 @@ app/src/main/java/com/pankqx/tonefer/
 ├── p2p/                       Phone to phone: HostCore.java (HTTP + WebSocket server speaking the
 │                              laptop's protocol), PhoneHost (session state), HostScreen (QR code)
 ├── service/                   Foreground service for background delivery, notifications
-├── share/ShareActivity.kt     Invisible "Share → Tonefer" target
+├── share/ShareActivity.kt     "Share → Tonefer": asks laptop or another phone
 └── ui/                        Jetpack Compose: pairing, timeline, settings, instructions
 ```
 
