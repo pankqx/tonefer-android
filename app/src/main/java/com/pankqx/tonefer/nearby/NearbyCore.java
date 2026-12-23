@@ -46,6 +46,10 @@ public final class NearbyCore {
     public static final int PORT = 8766;
     public static final int LAPTOP_PORT = 8765;
     public static final int BEACON_PORT = 8767;
+    public static final int MAX_TEXT = 100_000;
+    /** Both asked at the same moment: the other phone's question is the one that counts. */
+    public static final String CROSSED = "crossed";
+    private static final int MAX_PEERS = 60;
     static final int FRAME = 1024 * 1024;
     private static final int MAX_BODY = 1024 * 1024;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -133,6 +137,9 @@ public final class NearbyCore {
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
     private final Map<String, Long> muted = new ConcurrentHashMap<>();
     private final Map<String, Incoming> incoming = new ConcurrentHashMap<>();
+    /** Guards the moment two phones ask each other at once. */
+    private final Object meeting = new Object();
+    private String askingId;
     private final Set<String> cancelled = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private static final class Pending {
@@ -238,6 +245,7 @@ public final class NearbyCore {
         int p = o.optInt("port");
         if (p < 1 || p > 65535) return;
         String name = clean(o.optString("name"));
+        if (peers.size() >= MAX_PEERS && !peers.containsKey(id)) return;   // someone is making up names
         boolean[] changed = {false};
         Peer peer = peers.computeIfAbsent(id, k -> { changed[0] = true; return new Peer(k); });
         if (!name.equals(peer.name)) changed[0] = true;
@@ -365,6 +373,15 @@ public final class NearbyCore {
      * @return what the other side sent with its yes (a laptop includes its pairing key)
      */
     public J connect(Peer p, Asking asking) throws IOException {
+        synchronized (meeting) {
+            Pending theirs = pending.get(p.id);
+            if (theirs != null && theirs.state.equals("wait")) throw new Refused(CROSSED);
+            askingId = p.id;
+        }
+        try { return ask(p, asking); } finally { synchronized (meeting) { askingId = null; } }
+    }
+
+    private J ask(Peer p, Asking asking) throws IOException {
         byte[] secret = X25519.newSecret(), pub = X25519.publicKey(secret), nonce = random(16);
         J r = json(call(p.host, p.port, "/n/hello", null, bytes(new J()
             .put("id", myId).put("name", myName).put("commit", b64(sha512("tonefer-commit", pub, nonce)))), 5_000));
@@ -421,7 +438,11 @@ public final class NearbyCore {
         q.secret = X25519.newSecret();
         q.pub = X25519.publicKey(q.secret);
         q.nonce = random(16);
-        pending.put(id, q);
+        synchronized (meeting) {
+            // Exactly one of two crossing questions survives, or each side would save a different key.
+            if (id.equals(askingId) && myId.compareTo(id) < 0) throw new Refused(CROSSED);
+            pending.put(id, q);
+        }
         return new J().put("pub", b64(q.pub)).put("nonce", b64(q.nonce));
     }
 
@@ -606,7 +627,9 @@ public final class NearbyCore {
             case "/n/ping": return new J();
             case "/n/text": {
                 String mid = id(o.getString("mid"));
-                if (!listener.knows(from, mid)) listener.onText(from, mid, o.getString("text"));
+                String text = o.getString("text");
+                if (text.length() > MAX_TEXT) text = text.substring(0, MAX_TEXT);
+                if (!listener.knows(from, mid)) listener.onText(from, mid, text);
                 return new J();
             }
             case "/n/offer": {
@@ -708,7 +731,8 @@ public final class NearbyCore {
 
     static String safe(String name) {
         String n = name.replace('\\', '/');
-        n = n.substring(n.lastIndexOf('/') + 1).replaceAll("[:*?\"<>|\\p{Cntrl}]", "_").trim();
+        // Invisible characters can disguise a file's real ending, so they go.
+        n = n.substring(n.lastIndexOf('/') + 1).replaceAll("\\p{Cf}", "").replaceAll("[:*?\"<>|\\p{Cntrl}]", "_").trim();
         while (n.startsWith(".")) n = n.substring(1);
         if (n.isEmpty()) n = "file";
         return n.length() > 180 ? n.substring(n.length() - 180) : n;
@@ -747,12 +771,15 @@ public final class NearbyCore {
             String[] req = line(in).split(" ");
             int len = 0;
             String from = "";
+            int lines = 0;
             for (String h; !(h = line(in)).isEmpty(); ) {
+                if (++lines > 40) return;
                 int c1 = h.indexOf(':');
                 if (c1 < 0) continue;
                 String k = h.substring(0, c1).trim().toLowerCase(java.util.Locale.ROOT), v = h.substring(c1 + 1).trim();
                 if (k.equals("content-length")) len = Integer.parseInt(v);
                 if (k.equals("x-tonefer-id")) from = v;
+                if (k.equals("origin") || k.equals("sec-fetch-site")) return;   // a web page, not a Tonefer app
             }
             String path = req.length > 1 ? req[1] : "";
             int status = 200;

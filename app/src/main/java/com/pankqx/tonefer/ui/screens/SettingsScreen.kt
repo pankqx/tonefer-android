@@ -145,7 +145,13 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
             RetroButton("Reset appearance", onClick = { scope.launch { app.settings.resetAppearance() } })
         }
 
-        RetroWindow("Transfers", Modifier.fillMaxWidth()) {
+        RetroWindow("People nearby", Modifier.fillMaxWidth()) {
+            CheckRow("Visible to people nearby", "Your username shows on phones on the same Wi‑Fi or hotspot while Tonefer is open. Turn off to hide; you can still send to others", s.visible) { v -> set { it.copy(visible = v) } }
+            DashedDivider()
+            CheckRow("A folder for each person", "What Asha sends is saved in Tonefer/Asha in your gallery and downloads", s.byPerson) { v -> set { it.copy(byPerson = v) } }
+        }
+
+        RetroWindow("Laptop transfers", Modifier.fillMaxWidth()) {
             CheckRow("Save received photos & videos", "Into Pictures/Tonefer and Movies/Tonefer", s.autoSavePhotos) { v -> set { it.copy(autoSavePhotos = v) } }
             DashedDivider()
             CheckRow("Save other received files", "Into Download/Tonefer", s.autoSaveFiles) { v -> set { it.copy(autoSaveFiles = v) } }
@@ -164,10 +170,8 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
             )
         }
 
-        RetroWindow("Phone to phone", Modifier.fillMaxWidth()) {
+        RetroWindow("Sending with a QR code", Modifier.fillMaxWidth()) {
             CheckRow("Keep the history", "Messages and files stay after you stop, and phones see them when they reconnect", s.keepHistory) { v -> set { it.copy(keepHistory = v) } }
-            DashedDivider()
-            CheckRow("A folder for each person", "Photos and files from other phones are saved in a folder named after who sent them", s.byPerson) { v -> set { it.copy(byPerson = v) } }
             DashedDivider()
             ChoiceRow("Keep messages for", com.pankqx.tonefer.data.KeepFor.entries.map { it to it.label }, s.keepFor, { v -> set { it.copy(keepFor = v) } },
                 subtitle = "Older messages are removed for everyone. Saved photos stay in your gallery")
@@ -176,7 +180,7 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
             DashedDivider()
             CheckRow("Deleting also removes the file", "Deleting a received file in Tonefer also deletes Tonefer's own copy. Copies saved to your gallery stay", s.deleteFiles) { v -> set { it.copy(deleteFiles = v) } }
             Spacer(Modifier.height(10.dp))
-            RetroButton("Clear phone to phone history", danger = true, icon = R.drawable.ic_trash, modifier = Modifier.fillMaxWidth(), onClick = { confirmClear = true })
+            RetroButton("Clear QR code history", danger = true, icon = R.drawable.ic_trash, modifier = Modifier.fillMaxWidth(), onClick = { confirmClear = true })
         }
 
         RetroWindow("Updates", Modifier.fillMaxWidth()) {
@@ -230,9 +234,9 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             val u = usage
             val rows = listOf(
-                "Phone to phone files" to (u?.received ?: 0L),
+                "QR code files" to (u?.received ?: 0L),
                 "Folders you packed" to (u?.packed ?: 0L),
-                "Phone to phone history" to (u?.history ?: 0L),
+                "QR code history" to (u?.history ?: 0L),
                 "Cache (laptop files, previews)" to (u?.cache ?: 0L),
             )
             val max = rows.maxOf { it.second }.coerceAtLeast(1L)
@@ -254,7 +258,7 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
 
     if (confirmClear) Dialog(onDismissRequest = { confirmClear = false }) {
         RetroWindow("Clear history", onClose = { confirmClear = false }) {
-            Text("Clear Phone to phone history?", fontWeight = FontWeight.SemiBold)
+            Text("Clear the QR code history?", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             Text("Every message disappears here and on connected phones. You can keep the files other phones sent, or delete them too.", color = tone.muted, fontSize = ts(13f))
             Spacer(Modifier.height(16.dp))

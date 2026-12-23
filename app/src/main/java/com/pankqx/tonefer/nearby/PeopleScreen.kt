@@ -178,6 +178,13 @@ fun PeopleScreen(app: ToneferApp, onChat: (String) -> Unit, onLaptop: () -> Unit
         }
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!settings.visible) item("hidden") {
+                Row(Modifier.fillMaxWidth().background(tone.accentSoft).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("You're hidden from people nearby.", fontSize = ts(12.5f), modifier = Modifier.weight(1f))
+                    Text("SHOW ME", color = tone.accent, fontWeight = FontWeight.SemiBold, fontSize = ts(12.5f),
+                        modifier = Modifier.clickableNoRipple { scope.launch { app.settings.update { it.copy(visible = true) } } }.padding(start = 12.dp))
+                }
+            }
             item("near") {
                 Row(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label("Nearby")
@@ -200,7 +207,7 @@ fun PeopleScreen(app: ToneferApp, onChat: (String) -> Unit, onLaptop: () -> Unit
                     known -> last(chats[n.id]) ?: "Connected before · here now"
                     else -> "New · tap to connect"
                 }
-                PersonRow(n.name, n.id, true, status, unread = unread[n.id] ?: 0, isNew = !known) {
+                PersonRow(n.name, n.id, true, status, unread = unread[n.id] ?: 0, isNew = !known, time = chats[n.id]?.lastOrNull()?.time?.takeIf { known }) {
                     if (known) person(n.id) else app.nearby.connect(n) { person(n.id) }
                 }
             }
@@ -220,7 +227,7 @@ fun PeopleScreen(app: ToneferApp, onChat: (String) -> Unit, onLaptop: () -> Unit
             if (away.isNotEmpty()) {
                 item("saved") { Label("Not nearby right now", Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp)) }
                 items(away, key = { "a" + it.id }) { c ->
-                    PersonRow(c.name, c.id, false, last(chats[c.id]) ?: "Saved", unread = unread[c.id] ?: 0) {
+                    PersonRow(c.name, c.id, false, last(chats[c.id]) ?: "Saved", unread = unread[c.id] ?: 0, time = chats[c.id]?.lastOrNull()?.time) {
                         if (tray != null) Toast.makeText(context, "${c.name} isn't nearby right now", Toast.LENGTH_SHORT).show() else onChat(c.id)
                     }
                 }
@@ -261,7 +268,7 @@ private fun Looking() {
 }
 
 @Composable
-private fun PersonRow(name: String, id: String, online: Boolean, status: String, laptop: Boolean = false, unread: Int = 0, isNew: Boolean = false, onClick: () -> Unit) {
+private fun PersonRow(name: String, id: String, online: Boolean, status: String, laptop: Boolean = false, unread: Int = 0, isNew: Boolean = false, time: Long? = null, onClick: () -> Unit) {
     val tone = LocalTone.current
     Row(
         Modifier.fillMaxWidth().background(tone.paper).border(1.dp, if (isNew) tone.accent else tone.line).clickableNoRipple(onClick).padding(12.dp),
@@ -274,8 +281,12 @@ private fun PersonRow(name: String, id: String, online: Boolean, status: String,
             Spacer(Modifier.height(2.dp))
             Text(status, color = if (isNew) tone.accent else tone.muted, fontSize = ts(12.5f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Column(horizontalAlignment = Alignment.End) {
+        if (time != null) Text(android.text.format.DateUtils.formatSameDayTime(time, System.currentTimeMillis(), java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).toString(),
+            color = tone.muted, fontSize = ts(11f), modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         if (unread > 0) Box(Modifier.background(tone.accent).padding(horizontal = 7.dp, vertical = 2.dp)) {
             Text(if (unread > 99) "99+" else "$unread", color = tone.accentInk, fontSize = ts(11.5f), fontWeight = FontWeight.SemiBold)
+        }
         }
     }
 }
@@ -316,7 +327,7 @@ fun NameScreen(app: ToneferApp) {
 
 /** "Asha wants to connect" on the other person's phone, and "Waiting for Ben" on yours. Shown over any screen. */
 @Composable
-fun ConnectDialogs(app: ToneferApp) {
+fun ConnectDialogs(app: ToneferApp, onAccepted: (String) -> Unit = {}) {
     val tone = LocalTone.current
     val asks by app.nearby.asks.collectAsState()
     val asking by app.nearby.asking.collectAsState()
@@ -331,7 +342,7 @@ fun ConnectDialogs(app: ToneferApp) {
                 Code(a.code, "Accept only if ${a.name}'s phone shows the same number. After this, what they send arrives without asking.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RetroButton("Decline", modifier = Modifier.weight(1f), onClick = { app.nearby.answer(a, false) })
-                    RetroButton("Accept", primary = true, modifier = Modifier.weight(1f), onClick = { app.nearby.answer(a, true) })
+                    RetroButton("Accept", primary = true, modifier = Modifier.weight(1f), onClick = { app.nearby.answer(a, true); onAccepted(a.id) })
                 }
             }
         }

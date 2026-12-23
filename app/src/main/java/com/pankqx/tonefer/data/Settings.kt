@@ -69,6 +69,8 @@ data class AppSettings(
     val deleteFiles: Boolean = true,
     /** Files from each person go in their own folder (Pictures/Tonefer/Asha, …). */
     val byPerson: Boolean = true,
+    /** People nearby can see this phone while Tonefer is open. */
+    val visible: Boolean = true,
     /** Random id this phone uses in chats (names feature). */
     val deviceId: String = "",
     val pairing: Pairing? = null,
@@ -103,6 +105,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val guestsDelete = booleanPreferencesKey("guests_delete")
         val deleteFiles = booleanPreferencesKey("delete_files")
         val byPerson = booleanPreferencesKey("by_person")
+        val visible = booleanPreferencesKey("visible")
         val deviceId = stringPreferencesKey("device_id")
         val key = stringPreferencesKey("pair_key")
         val host = stringPreferencesKey("pair_host")
@@ -141,6 +144,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             guestsDelete = p[K.guestsDelete] ?: d.guestsDelete,
             deleteFiles = p[K.deleteFiles] ?: d.deleteFiles,
             byPerson = p[K.byPerson] ?: d.byPerson,
+            visible = p[K.visible] ?: d.visible,
             deviceId = p[K.deviceId] ?: d.deviceId,
             pairing = if (key != null && host != null)
                 Pairing.fromStored(key, host, p[K.port] ?: Pairing.DEFAULT_PORT, p[K.laptop] ?: "")
@@ -181,6 +185,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             p[K.guestsDelete] = s.guestsDelete
             p[K.deleteFiles] = s.deleteFiles
             p[K.byPerson] = s.byPerson
+            p[K.visible] = s.visible
             p[K.deviceId] = s.deviceId
             val pairing = s.pairing
             if (pairing == null) {

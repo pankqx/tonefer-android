@@ -225,7 +225,7 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
             ) {
                 MiniIcon(R.drawable.ic_back, "Back", tone.ink, onBack)
                 Column(Modifier.padding(start = 4.dp).weight(1f)) {
-                    Text("Phone to phone", fontWeight = FontWeight.SemiBold, fontSize = ts(15f), maxLines = 1)
+                    Text("Send with a QR code", fontWeight = FontWeight.SemiBold, fontSize = ts(15f), maxLines = 1)
                     if (state.name.isNotEmpty()) Text("You are ${state.name}", color = tone.muted, fontSize = ts(11f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (state.running) StatusLight(
@@ -268,7 +268,7 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).background(tone.accentSoft).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Phone to phone is off. This is your history.", fontSize = ts(12.5f), modifier = Modifier.weight(1f))
+                        Text("The code is off. This is your history.", fontSize = ts(12.5f), modifier = Modifier.weight(1f))
                         RetroButton("Start", primary = true, onClick = ::start)
                     }
                     // ---- people ----
@@ -405,7 +405,7 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
         val reel = remember(media) {
             media.map { (item, file) ->
                 MediaItem(item.id.hashCode().toLong(), Files.uriFor(context, file), item.name ?: file.name, item.ts, item.size,
-                    item.isVideo, 0, item.by ?: "Phone to phone")
+                    item.isVideo, 0, item.by ?: "Another phone")
             }
         }
         if (reel.isEmpty()) viewing = null
@@ -564,7 +564,7 @@ private fun ReceivedGrid(media: List<Pair<Item, File>>, modifier: Modifier, onOp
 private fun Intro(error: String?, onStart: () -> Unit, onHotspot: () -> Unit) {
     val tone = LocalTone.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.Center) {
-        RetroWindow(title = "Phone to phone", modifier = Modifier.fillMaxWidth()) {
+        RetroWindow(title = "For phones without Tonefer", modifier = Modifier.fillMaxWidth()) {
             Text("Share with any phones. No laptop, no app on theirs.", fontSize = ts(20f), fontWeight = FontWeight.SemiBold, lineHeight = ts(26f))
             Spacer(Modifier.height(8.dp))
             Text(

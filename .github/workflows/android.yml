@@ -23,6 +23,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The Android image the screen tests run on (about 150 MB). Fetching it fails now and then.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+
       - name: Version
         run: |
           echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
@@ -46,7 +52,10 @@ jobs:
           TONEFER_KEYSTORE_PASSWORD: ${{ secrets.TONEFER_KEYSTORE_PASSWORD }}
           TONEFER_KEY_ALIAS: ${{ secrets.TONEFER_KEY_ALIAS }}
           TONEFER_KEY_PASSWORD: ${{ secrets.TONEFER_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --stacktrace recordRoborazziDebug assembleRelease
+        # The second try is for downloads that fail on their side; finished steps are not repeated.
+        run: |
+          build() { ./gradlew --no-daemon --stacktrace recordRoborazziDebug assembleRelease; }
+          build || { sleep 20; build; }
 
       - name: Collect APK
         run: |

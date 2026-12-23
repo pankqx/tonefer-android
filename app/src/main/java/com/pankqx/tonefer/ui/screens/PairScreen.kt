@@ -97,8 +97,8 @@ fun PairScreen(app: ToneferApp, unpaired: Boolean = false, onHelp: () -> Unit, o
                 Spacer(Modifier.height(16.dp))
                 Steps(
                     "Open Tonefer on your laptop",
-                    "Connect: phone hotspot, USB tethering or the same Wi‑Fi",
-                    "Scan the code in the “Pair a phone” window",
+                    "Connect: phone hotspot, USB tethering or the same Wi‑Fi. It may already be in your Nearby list: just tap it",
+                    "Or scan the code in the “Pair a phone” window",
                 )
                 Spacer(Modifier.height(18.dp))
                 RetroButton(
@@ -143,9 +143,9 @@ fun PairScreen(app: ToneferApp, unpaired: Boolean = false, onHelp: () -> Unit, o
             }
             Spacer(Modifier.height(14.dp))
             RetroWindow(title = "No laptop?", modifier = Modifier.fillMaxWidth(), dot = tone.accent) {
-                Text("Send straight to another phone, iPhone included. It just scans a code with its camera.", color = tone.muted, fontSize = ts(13f))
+                Text("You can send straight to other phones. No laptop needed.", color = tone.muted, fontSize = ts(13f))
                 Spacer(Modifier.height(12.dp))
-                RetroButton("Phone to phone", icon = R.drawable.ic_arrows, modifier = Modifier.fillMaxWidth(), onClick = onPhoneToPhone)
+                RetroButton("People nearby", icon = R.drawable.ic_users, modifier = Modifier.fillMaxWidth(), onClick = onPhoneToPhone)
             }
             Spacer(Modifier.height(22.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

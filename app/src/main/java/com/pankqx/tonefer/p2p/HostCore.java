@@ -169,6 +169,9 @@ public final class HostCore {
     }
 
     // ---------------------------------------------------------------- constants
+    /** Only Tonefer's own scripts run on the page, and no other site can frame it. */
+    private static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
+        + "media-src 'self' blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
     static final int CHUNK = 4 * 1024 * 1024;     // upload chunk (plaintext)
     static final int DCHUNK = 1024 * 1024;        // download frame (plaintext)
     static final int HDR = 21;                    // tid(16) | index(4) | flags(1)
@@ -584,7 +587,7 @@ public final class HostCore {
     private static void respond(OutputStream out, int status, String type, byte[] body, Map<String, String> extra) throws IOException {
         StringBuilder h = new StringBuilder("HTTP/1.1 ").append(status).append(' ').append(reason(status)).append("\r\n");
         h.append("Content-Type: ").append(type).append("\r\nContent-Length: ").append(body.length)
-            .append("\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n");
+            .append("\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: ").append(CSP).append("\r\n");
         if (extra != null) for (Map.Entry<String, String> e : extra.entrySet()) h.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
         h.append("\r\n");
         out.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));

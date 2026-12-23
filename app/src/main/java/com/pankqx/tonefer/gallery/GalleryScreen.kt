@@ -212,7 +212,6 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
             confirmPermanent = list
         }
     }
-    // Send to the laptop, or to the phones connected by Phone to phone (asks when both are possible).
     /** Who gets it is chosen next, on the list of people. */
     fun send(uris: List<Uri>) { if (uris.isNotEmpty()) onSend(uris) }
     fun open(f: FileItem) {

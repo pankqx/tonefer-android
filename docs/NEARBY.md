@@ -48,3 +48,12 @@ reordered or mixed between files unnoticed. After a dropped connection the sende
 carries on from that byte, for up to five minutes.
 
 Received files are written straight into the gallery or Downloads, hidden until they are complete.
+
+## Details that matter
+
+- If two people ask each other in the same moment, the phone with the smaller id wins and the other
+  question is refused with `crossed`, so both end up with one key.
+- Requests carrying `Origin` or `Sec-Fetch-Site` are dropped: those come from web pages, not the app.
+- What a received file is gets decided by its name's ending on the receiving phone, never by what the
+  sender claims. Names lose path parts and invisible characters.
+- A declined phone is ignored for a minute. At most three can wait for an answer at once.

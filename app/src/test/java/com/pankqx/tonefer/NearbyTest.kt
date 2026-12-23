@@ -129,6 +129,24 @@ class NearbyTest {
         assertTrue("a repeat is ignored", b.texts.isEmpty())
     }
 
+    @Test fun askingEachOtherAtOnceStillGivesOneKey() {
+        val ask = object : NearbyCore.Asking {
+            override fun onCode(c: String) {}
+            override fun stillWanted() = true
+        }
+        val one = Thread { runCatching { a.core.connect(a.core.peer(ben), ask) } }
+        val two = Thread { runCatching { b.core.connect(b.core.peer("aaaaaaaaaaaaaaaa"), ask) } }
+        one.start(); two.start(); one.join(); two.join()
+        assertArrayEquals(a.keys[ben]!!, b.keys["aaaaaaaaaaaaaaaa"]!!)
+    }
+
+    @Test fun namesCannotEscapeOrDisguiseThemselves() {
+        fun safe(n: String): String = NearbyCore::class.java.getDeclaredMethod("safe", String::class.java).apply { isAccessible = true }.invoke(null, n) as String
+        assertEquals("file", safe(".."))
+        assertEquals("passwd", safe("../../etc/passwd"))
+        assertEquals("photogpj.apk", safe("photo\u202egpj.apk"))
+    }
+
     @Test fun strangersCannotSend() {
         b.accept = false
         try { connect(); fail() } catch (e: NearbyCore.Refused) { assertEquals("Ben declined", e.message) }

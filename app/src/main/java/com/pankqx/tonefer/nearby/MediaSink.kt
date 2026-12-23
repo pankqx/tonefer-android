@@ -27,7 +27,12 @@ class MediaSink(private val context: Context, name: String, mime: String, person
             mime.startsWith("video/") -> MediaStore.Video.Media.getContentUri(volume) to "${Environment.DIRECTORY_MOVIES}/Tonefer$sub"
             else -> downloads
         }
-        uri = try { insert(place, name, mime) } catch (_: Exception) { insert(downloads, name, "application/octet-stream") }
+        uri = try { insert(place, name, mime) }
+        catch (_: Exception) {
+            try { insert(downloads, name, "application/octet-stream") }
+            // Android gives up after 32 files with one name, so make this one different.
+            catch (_: Exception) { insert(downloads, "${System.currentTimeMillis()}-$name", "application/octet-stream") }
+        }
     }
 
     private fun insert(place: Pair<Uri, String>, name: String, mime: String): Uri = context.contentResolver.insert(place.first, ContentValues().apply {

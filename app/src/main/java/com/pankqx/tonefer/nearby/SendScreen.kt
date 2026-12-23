@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,7 +36,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -106,7 +110,7 @@ fun SendScreen(app: ToneferApp, to: String?, onBack: () -> Unit, onDone: (List<P
 
     fun set(items: List<Pick>, on: Boolean) { picked = if (on) picked + items.associateBy { it.key } else picked - items.map { it.key }.toSet() }
 
-    Column(Modifier.fillMaxSize().backdrop()) {
+    Column(Modifier.fillMaxSize().backdrop().imePadding()) {
         Column(Modifier.background(tone.paper)) {
             Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 6.dp, end = 14.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MiniIcon(R.drawable.ic_back, "Back", tone.ink, onBack)
@@ -217,6 +221,19 @@ private fun SelectAll(items: List<Pick>, picked: Set<String>, set: (List<Pick>, 
     Text(if (all) "SELECT NONE" else "SELECT ALL (${items.size})", color = tone.accent, fontWeight = FontWeight.SemiBold, fontSize = ts(12f), modifier = Modifier.clickableNoRipple { set(items, !all) }.padding(8.dp))
 }
 
+/** Narrows a long list. Hidden while the list is short. */
+@Composable
+private fun Search(query: String, total: Int, onChange: (String) -> Unit) {
+    if (total < 12) return
+    val tone = LocalTone.current
+    BasicTextField(
+        value = query, onValueChange = onChange, singleLine = true,
+        textStyle = TextStyle(fontFamily = tone.family, fontSize = ts(14f), color = tone.ink), cursorBrush = SolidColor(tone.accent),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp).background(tone.paper).border(1.dp, tone.line).padding(horizontal = 12.dp, vertical = 11.dp),
+        decorationBox = { inner -> if (query.isEmpty()) Text("Search", color = tone.muted, fontSize = ts(14f)); inner() },
+    )
+}
+
 @Composable
 private fun PickRow(name: String, detail: String, on: Boolean, tag: String, onClick: () -> Unit) {
     val tone = LocalTone.current
@@ -240,12 +257,15 @@ private fun ListTab(what: String, permission: String?, picked: Set<String>, set:
     LaunchedEffect(what) { if (!granted && permission != null) ask.launch(permission) }
     if (!granted) { Notice("Tonefer needs your OK to list $what", "Allow access") { settingsOr(context) { ask.launch(permission!!) } }; return }
     val list by produceState<List<Pick>?>(null, what) { value = withContext(Dispatchers.IO) { load() } }
-    val items = list
+    var query by remember(what) { mutableStateOf("") }
+    val all = list
+    val items = remember(all, query) { all?.filter { it.name.contains(query.trim(), true) || it.detail.contains(query.trim(), true) } }
     when {
-        items == null -> Notice("Loading…", null) {}
-        items.isEmpty() -> Notice("No $what found", null) {}
+        items == null || all == null -> Notice("Loading…", null) {}
+        all.isEmpty() -> Notice("No $what found", null) {}
         else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
-            item { Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) { SelectAll(items, picked, set) } }
+            item("search") { Search(query, all.size) { query = it } }
+            item("all") { Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) { SelectAll(items, picked, set) } }
             items(items, key = { it.key }) { p ->
                 val on = p.key in picked
                 PickRow(p.name.substringBeforeLast('.'), listOf(p.detail, Files.humanSize(p.size)).filter { it.isNotEmpty() }.joinToString(" · "), on, tag(p.name)) { set(listOf(p), !on) }
@@ -280,6 +300,8 @@ private fun FilesTab(app: ToneferApp, picked: Map<String, Pick>, set: (List<Pick
             else set(got.files.map { Pick.of(it) }, true)
         }
     }
+    var query by remember { mutableStateOf("") }
+    val shown = remember(found, query) { found.filter { it.name.contains(query.trim(), true) } }
     val extra = picked.values.filter { it.key.startsWith("o:") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
         item {
@@ -300,8 +322,9 @@ private fun FilesTab(app: ToneferApp, picked: Map<String, Pick>, set: (List<Pick
                 })
             }
         } else if (found.isNotEmpty()) {
-            item { Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Label("Recent files", Modifier.weight(1f)); SelectAll(found, picked.keys, set) } }
-            items(found, key = { it.key }) { p ->
+            item("search") { Search(query, found.size) { query = it } }
+            item("all") { Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Label("Recent files", Modifier.weight(1f)); SelectAll(shown, picked.keys, set) } }
+            items(shown, key = { it.key }) { p ->
                 val on = p.key in picked
                 PickRow(p.name, listOf(p.detail, Files.humanSize(p.size)).filter { it.isNotEmpty() }.joinToString(" · "), on, tag(p.name)) { set(listOf(p), !on) }
             }
@@ -319,12 +342,15 @@ private fun ContactsTab(picked: Set<String>, set: (List<Sources.Person>, Boolean
     LaunchedEffect(Unit) { if (!granted) ask.launch(permission) }
     if (!granted) { Notice("Tonefer needs your OK to list contacts. Only the ones you pick are sent.", "Allow access") { settingsOr(context) { ask.launch(permission) } }; return }
     val list by produceState<List<Sources.Person>?>(null) { value = withContext(Dispatchers.IO) { Sources.contacts(context) } }
-    val items = list
-    if (items == null) { Notice("Loading…", null) {}; return }
-    if (items.isEmpty()) { Notice("No contacts found", null) {}; return }
+    var query by remember { mutableStateOf("") }
+    val everyone = list
+    val items = remember(everyone, query) { everyone?.filter { it.name.contains(query.trim(), true) } }
+    if (items == null || everyone == null) { Notice("Loading…", null) {}; return }
+    if (everyone.isEmpty()) { Notice("No contacts found", null) {}; return }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
-        item {
-            val all = items.all { it.key in picked }
+        item("search") { Search(query, everyone.size) { query = it } }
+        item("all") {
+            val all = items.isNotEmpty() && items.all { it.key in picked }
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
                 Text(if (all) "SELECT NONE" else "SELECT ALL (${items.size})", color = tone.accent, fontWeight = FontWeight.SemiBold, fontSize = ts(12f), modifier = Modifier.clickableNoRipple { set(items, !all) }.padding(8.dp))
             }

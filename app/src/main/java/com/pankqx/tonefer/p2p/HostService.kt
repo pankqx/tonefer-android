@@ -71,9 +71,9 @@ class HostService : LifecycleService() {
         when {
             transfer != null -> b.setContentTitle(transfer).setContentText("Keep the hotspot on. You can lock the phone.")
                 .setProgress(100, percent, percent <= 0)
-            guests > 0 -> b.setContentTitle("Phone to phone · ${if (guests == 1) "1 phone" else "$guests phones"} connected")
+            guests > 0 -> b.setContentTitle("QR code sharing · ${if (guests == 1) "1 phone" else "$guests phones"} connected")
                 .setContentText("Notes, photos and files go straight between the phones")
-            else -> b.setContentTitle("Phone to phone is on").setContentText("Waiting for the other phone to scan the code")
+            else -> b.setContentTitle("QR code sharing is on").setContentText("Waiting for the other phone to scan the code")
         }
         return b.build()
     }

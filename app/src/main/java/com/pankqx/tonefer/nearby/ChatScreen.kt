@@ -263,6 +263,7 @@ private fun Bubble(app: ToneferApp, id: String, m: Msg, move: Move?, onOpen: () 
                     m.state == MsgState.PARTIAL -> if (m.mine) (m.note ?: "Partly sent") else "${m.files.size} of ${m.count} arrived"
                     m.text != null -> null
                     m.mine -> Files.humanSize(m.bytes)
+                    m.files.isEmpty() -> "deleted from this phone"
                     else -> Files.humanSize(m.bytes) + if (m.files.all { it.isMedia }) " · in your gallery" else " · saved"
                 }
                 Text(listOfNotNull(clock(m.time), state).joinToString(" · "), color = quiet, fontSize = ts(11.5f))
@@ -346,7 +347,9 @@ private fun BatchScreen(app: ToneferApp, id: String, m: Msg, onBack: () -> Unit,
     val tone = LocalTone.current
     val context = LocalContext.current
     var selecting by remember { mutableStateOf(false) }
-    var picked by remember { mutableStateOf(setOf<Int>()) }
+    var picked by remember(m.files.size) { mutableStateOf(setOf<Int>()) }
+    var deleting by remember { mutableStateOf(false) }
+    LaunchedEffect(m.files.isEmpty()) { if (m.files.isEmpty()) onBack() }
     val usable = m.files.indices.filter { m.files[it].uri != null }
     fun leave() { if (selecting) { selecting = false; picked = emptySet() } else onBack() }
     BackHandler { leave() }
@@ -382,8 +385,11 @@ private fun BatchScreen(app: ToneferApp, id: String, m: Msg, onBack: () -> Unit,
                 }, false)
                 onForward()
             })
-            RetroButton("Other app", modifier = Modifier.weight(1f), onClick = { shareOut(context, chosen) })
+            RetroButton("Share", modifier = Modifier.weight(1f), onClick = { shareOut(context, chosen) })
+            if (!m.mine) RetroButton("Delete", danger = true, modifier = Modifier.weight(1f), onClick = { deleting = true })
         }
+        if (deleting) ConfirmDialog("Delete ${if (picked.size == 1) "this file" else "these ${picked.size} files"}?", "They're removed from this phone, your gallery included. This can't be undone.", "Delete",
+            { deleting = false; app.nearby.deleteFiles(id, m, picked) }, { deleting = false })
     }
 }
 

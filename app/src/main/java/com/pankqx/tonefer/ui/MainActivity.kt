@@ -113,7 +113,7 @@ private fun Root(app: ToneferApp, wanted: androidx.compose.runtime.MutableState<
         val settings by app.settings.state.collectAsState()
         // A username first: it's how people nearby recognise you.
         if (settings.myName.isBlank()) NameScreen(app) else Screens(app, wanted)
-        if (!booting) ConnectDialogs(app)
+        if (!booting) ConnectDialogs(app) { wanted.value = "chat:$it" }
         if (booting) LoadingScreen(
             Modifier
                 .graphicsLayer { translationY = -size.height * exit.value }

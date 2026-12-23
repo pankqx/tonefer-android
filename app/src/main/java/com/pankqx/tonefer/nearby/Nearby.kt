@@ -123,6 +123,7 @@ class Nearby(private val app: ToneferApp) : NearbyCore.Listener {
                 } catch (_: Exception) { }
             }
         }
+        app.scope.launch { app.settings.state.map { it.visible }.distinctUntilChanged().collect { core?.setVisible(it) } }
         app.scope.launch { app.settings.state.map { it.myName }.distinctUntilChanged().collect {
             if (it.isBlank()) return@collect
             // The first username was just chosen: start looking now.
@@ -139,6 +140,7 @@ class Nearby(private val app: ToneferApp) : NearbyCore.Listener {
                     // Kept before starting: people can be found within milliseconds.
                     val c = NearbyCore(app.client.device, app.settings.current.myName, this@Nearby, LanNet(app))
                     core = c
+                    c.setVisible(app.settings.current.visible)
                     c.start()
                     onPeers()
                     runCatching { multicast.acquire() }
@@ -185,7 +187,8 @@ class Nearby(private val app: ToneferApp) : NearbyCore.Listener {
             } catch (e: Exception) {
                 val wanted = _asking.value != null
                 _asking.value = null
-                if (wanted) _notices.tryEmit(if (e is NearbyCore.Refused) e.message ?: "They declined" else "Couldn't connect to ${n.name}. Check you're on the same Wi‑Fi or hotspot.")
+                // They asked at the same moment: their question is on screen instead.
+                if (wanted && e.message != NearbyCore.CROSSED) _notices.tryEmit(if (e is NearbyCore.Refused) e.message ?: "They declined" else "Couldn't connect to ${n.name}. Check you're on the same Wi‑Fi or hotspot.")
             }
         }
     }
@@ -194,8 +197,7 @@ class Nearby(private val app: ToneferApp) : NearbyCore.Listener {
 
     fun answer(a: Ask, yes: Boolean) {
         _asks.update { l -> l.filterNot { it.id == a.id } }
-        app.scope.launch(io) { core?.answer(a.id, yes) }
-        if (yes) _notices.tryEmit("Connected to ${a.name}")
+        core?.answer(a.id, yes)    // no network here: their phone picks the answer up
     }
 
     /** Opening a chat: if they removed this phone (or reinstalled), offer to connect again. */
@@ -228,7 +230,19 @@ class Nearby(private val app: ToneferApp) : NearbyCore.Listener {
 
     private fun editMsg(id: String, msg: String, change: (Msg) -> Msg) = edit(id) { l -> l.map { if (it.id == msg) change(it) else it } }
 
+    /** Deletes received files from the phone. The message stays, without them. */
+    fun deleteFiles(id: String, m: Msg, which: Set<Int>) {
+        app.scope.launch(io) {
+            val gone = which.filter { i ->
+                try { app.contentResolver.delete(android.net.Uri.parse(m.files[i].uri), null, null); true } catch (_: Exception) { false }
+            }.toSet()
+            editMsg(id, m.id) { it.copy(files = it.files.filterIndexed { i, _ -> i !in gone }) }
+            if (gone.size < which.size) _notices.tryEmit("${which.size - gone.size} couldn't be deleted")
+        }
+    }
+
     fun sendText(id: String, text: String) {
+        if (text.length > NearbyCore.MAX_TEXT) { _notices.tryEmit("That's too long for a message. Send it as a file."); return }
         val m = Msg(NearbyCore.newId(), true, System.currentTimeMillis(), text = text, state = MsgState.MOVING)
         edit(id) { it + m }
         app.scope.launch(io) { pushText(id, m) }
@@ -384,12 +398,19 @@ class Nearby(private val app: ToneferApp) : NearbyCore.Listener {
     private fun folder(id: String) = if (app.settings.current.byPerson) contact(id)?.name else null
 
     override fun open(id: String, batch: String, index: Int, name: String, mime: String, path: String, size: Long): NearbyCore.Sink =
-        MediaSink(app, name, mime, folder(id), path)
+        MediaSink(app, name, trueMime(name, mime), folder(id), path)
+
+    /** The file's ending decides what it is, not what the sender says: a "photo" must not open as an app. */
+    private fun trueMime(name: String, claimed: String): String {
+        val own = com.pankqx.tonefer.net.ToneferClient.guessMime(name)
+        return if (own != "application/octet-stream") own
+        else if (claimed.substringBefore('/') in setOf("image", "video", "audio")) claimed else own
+    }
 
     override fun onProgress(id: String, batch: String, bytes: Long) = progress(batch, bytes)
 
     override fun onFile(id: String, batch: String, index: Int, name: String, mime: String, size: Long, where: String) {
-        editMsg(id, batch) { it.copy(files = it.files + Shared(name, mime, size, where)) }
+        editMsg(id, batch) { it.copy(files = it.files + Shared(name, trueMime(name, mime), size, where)) }
         _moves.update { l -> l.map { if (it.id == batch) it.copy(done = it.done + 1) else it } }
     }
 
@@ -408,7 +429,10 @@ class Nearby(private val app: ToneferApp) : NearbyCore.Listener {
 
     private fun arrived(id: String, text: String) {
         if (openChat != id || !app.inForeground) _unread.update { it + (id to (it[id] ?: 0) + 1) }
-        if (app.inForeground) { if (app.settings.current.vibrate) app.buzz() }
+        if (app.inForeground) {
+            if (app.settings.current.vibrate) app.buzz()
+            if (openChat != id) _notices.tryEmit("${contact(id)?.name}: ${text.take(80)}")
+        }
         else if (app.settings.current.notify) NearbyService.arrived(app, id, contact(id)?.name ?: "Someone nearby", text)
     }
 

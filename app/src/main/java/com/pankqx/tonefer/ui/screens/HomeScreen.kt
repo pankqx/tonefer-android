@@ -232,7 +232,7 @@ fun HomeScreen(app: ToneferApp, onSettings: () -> Unit, onHelp: () -> Unit, onAb
                         MenuRow("Connect again") { menu = false; connectAgain() }
                         MenuRow("Scan pairing code again") { menu = false; scanAgain() }
                         MenuRow("Turn on hotspot") { menu = false; Hotspot.open(context) }
-                        MenuRow("Phone to phone") { menu = false; onPhoneToPhone() }
+                        MenuRow("Send with a QR code") { menu = false; onPhoneToPhone() }
                         MenuRow("Gallery") { menu = false; onGallery() }
                         MenuRow("Settings") { menu = false; onSettings() }
                         MenuRow("Instructions") { menu = false; onHelp() }

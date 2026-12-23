@@ -175,7 +175,11 @@ object Zips {
                 try {
                     sink.at(0).use { o -> while (true) { val n = z.read(buf); if (n < 0) break; o.write(buf, 0, n); size += n } }
                     out += Shared(name, mime, size, sink.finish())
-                } catch (t: Throwable) { sink.abort(); throw t }
+                } catch (t: Throwable) {
+                    sink.abort()
+                    if (out.isEmpty()) throw t
+                    return out      // damaged or out of space: keep what did come out
+                }
             }
         }
         return out
