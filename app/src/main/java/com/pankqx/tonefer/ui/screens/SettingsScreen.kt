@@ -103,7 +103,7 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
 
     SubScreen("Settings", onBack) {
         RetroWindow("You", Modifier.fillMaxWidth()) {
-            Text("Your name", fontWeight = FontWeight.Medium)
+            Text("Username", fontWeight = FontWeight.Medium)
             Text("Other phones and the laptop see it next to what you send.", color = tone.muted, fontSize = ts(12f))
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -115,7 +115,7 @@ fun SettingsScreen(app: ToneferApp, onBack: () -> Unit, onAbout: () -> Unit) {
                     decorationBox = { inner -> if (name.isEmpty()) Text(android.os.Build.MODEL ?: "Phone", color = tone.muted, fontSize = ts(15f)); inner() },
                 )
                 Spacer(Modifier.width(10.dp))
-                RetroButton("Save", primary = true, enabled = name.trim() != s.myName, onClick = {
+                RetroButton("Save", primary = true, enabled = name.isNotBlank() && name.trim() != s.myName, onClick = {
                     val n = name.trim()
                     scope.launch {
                         app.settings.update { it.copy(myName = n) }

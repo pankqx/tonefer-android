@@ -106,7 +106,7 @@ import java.util.Calendar
 import java.util.Date
 
 @Composable
-fun HomeScreen(app: ToneferApp, onSettings: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, onGallery: () -> Unit = {}, onPhoneToPhone: () -> Unit = {}) {
+fun HomeScreen(app: ToneferApp, onSettings: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, onGallery: () -> Unit = {}, onPhoneToPhone: () -> Unit = {}, onBack: (() -> Unit)? = null, onAttach: (() -> Unit)? = null) {
     val tone = LocalTone.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -212,7 +212,11 @@ fun HomeScreen(app: ToneferApp, onSettings: () -> Unit, onHelp: () -> Unit, onAb
                 Modifier.statusBarsPadding().fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Brand()
+                if (onBack == null) Brand()
+                else {
+                    MiniIcon(R.drawable.ic_back, "Back", tone.ink, onBack)
+                    Text("Laptop", fontWeight = FontWeight.SemiBold, fontSize = ts(16f), modifier = Modifier.padding(start = 8.dp))
+                }
                 Spacer(Modifier.weight(1f))
                 StatusLight(conn is Conn.Online, statusLabel(conn), Modifier.widthIn(max = 150.dp))
                 Spacer(Modifier.width(8.dp))
@@ -319,7 +323,7 @@ fun HomeScreen(app: ToneferApp, onSettings: () -> Unit, onHelp: () -> Unit, onAb
             verticalAlignment = Alignment.Bottom,
         ) {
             Box {
-                IconSquare(R.drawable.ic_plus, "Attach", onClick = { attachMenu = true })
+                IconSquare(R.drawable.ic_plus, "Attach", onClick = { if (onAttach != null) onAttach() else attachMenu = true })
                 RetroMenu(attachMenu, onDismiss = { attachMenu = false }) {
                     MenuRow("Photos & videos") {
                         attachMenu = false

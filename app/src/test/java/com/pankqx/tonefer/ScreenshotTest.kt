@@ -159,4 +159,67 @@ class ScreenshotTest {
         app.client.preview(emptyList(), Conn.Searching)
         shot("09-home-searching-dark", app.settings.current.copy(theme = ThemeMode.DARK)) { HomeScreen(app, {}, {}, {}) }
     }
+
+    // ---- app to app ----
+    private val asha = com.pankqx.tonefer.nearby.Contact("a1a1a1a1a1a1a1a1", "Asha", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", 1)
+    private val ravi = com.pankqx.tonefer.nearby.Contact("b2b2b2b2b2b2b2b2", "Ravi", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", 1)
+
+    private fun crowd(empty: Boolean = false) {
+        runBlocking { app.settings.update { it.copy(myName = "Pankaj") } }
+        if (empty) { app.nearby.preview(emptyList(), emptyList(), emptyMap()); return }
+        pair()
+        app.client.preview(sample, Conn.Online("10.42.0.15", "dell-g15"))
+        val now = 1_766_500_000_000L
+        val photos = (1..50).map { com.pankqx.tonefer.nearby.Shared("IMG_20$it.jpg", "image/jpeg", 3_200_000, "content://media/$it") }
+        app.nearby.preview(
+            listOf(com.pankqx.tonefer.nearby.Near(asha.id, "Asha", false, "192.168.43.7", 8766), com.pankqx.tonefer.nearby.Near("c3c3c3c3c3c3c3c3", "Merel", false, "192.168.43.9", 8766)),
+            listOf(asha, ravi),
+            mapOf(
+                asha.id to listOf(
+                    com.pankqx.tonefer.nearby.Msg("m1", false, now, label = "50 photos", files = photos, count = 50, bytes = 160_000_000),
+                    com.pankqx.tonefer.nearby.Msg("m2", true, now + 60_000, text = "Got all of them, thank you!"),
+                    com.pankqx.tonefer.nearby.Msg("m3", false, now + 90_000, label = "Tonefer 2026-12-23 22.00.zip", files = listOf(com.pankqx.tonefer.nearby.Shared("Goa trip.zip", "application/zip", 812_000_000, "content://d/1")), count = 1, bytes = 812_000_000),
+                    com.pankqx.tonefer.nearby.Msg("m4", true, now + 120_000, label = "3 videos", files = (1..3).map { com.pankqx.tonefer.nearby.Shared("VID_$it.mp4", "video/mp4", 90_000_000, "content://v/$it") }, count = 3, bytes = 270_000_000, state = com.pankqx.tonefer.nearby.MsgState.MOVING),
+                ),
+                ravi.id to listOf(com.pankqx.tonefer.nearby.Msg("n1", true, now, label = "notes.pdf", files = listOf(com.pankqx.tonefer.nearby.Shared("notes.pdf", "application/pdf", 900_000, null)), count = 1, bytes = 900_000)),
+            ),
+            listOf(com.pankqx.tonefer.nearby.Move("m4", asha.id, "Asha", true, "3 videos", 110_000_000, 270_000_000, 24.6e6, 1, 3)),
+        )
+    }
+
+    private val links = com.pankqx.tonefer.nearby.HomeLinks()
+
+    // The "still looking" squares never stop, so these are captured with the clock held.
+    private fun still(name: String, settings: AppSettings = app.settings.current, content: @Composable () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { ToneferTheme(settings) { content() } }
+        compose.mainClock.advanceTimeBy(600)
+        compose.onRoot().captureRoboImage("screenshots/$name.png")
+    }
+
+    @Test fun people() { crowd(); still("20-people") { com.pankqx.tonefer.nearby.PeopleScreen(app, {}, {}, {}, links) } }
+
+    @Test fun peopleDark() { crowd(); still("21-people-dark", app.settings.current.copy(theme = ThemeMode.DARK)) { com.pankqx.tonefer.nearby.PeopleScreen(app, {}, {}, {}, links) } }
+
+    @Test fun peopleChoosing() {
+        crowd()
+        app.nearby.tray.value = com.pankqx.tonefer.nearby.Tray((1..50).map { com.pankqx.tonefer.nearby.Pick("p:$it", "a.jpg", "image/jpeg", 3_000_000) { "".byteInputStream() } }, false)
+        still("22-people-choosing") { com.pankqx.tonefer.nearby.PeopleScreen(app, {}, {}, {}, links) }
+        app.nearby.tray.value = null
+    }
+
+    @Test fun peopleEmpty() { crowd(empty = true); still("23-people-empty") { com.pankqx.tonefer.nearby.PeopleScreen(app, {}, {}, {}, links) } }
+
+    @Test fun nearbyChat() { crowd(); shot("24-chat") { com.pankqx.tonefer.nearby.ChatScreen(app, asha.id, {}, {}, {}) } }
+
+    @Test fun nearbyAsk() {
+        app.nearby.preview(emptyList(), emptyList(), emptyMap(), ask = com.pankqx.tonefer.nearby.Ask("c3c3c3c3c3c3c3c3", "Merel", "4821"))
+        compose.setContent { ToneferTheme(app.settings.current) { com.pankqx.tonefer.nearby.ConnectDialogs(app) } }
+        compose.waitForIdle()
+        compose.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage("screenshots/25-ask.png")
+    }
+
+    @Test fun pickName() = shot("26-name") { com.pankqx.tonefer.nearby.NameScreen(app) }
+
+    @Test fun sendContacts() { shot("27-send") { com.pankqx.tonefer.nearby.SendScreen(app, "Asha", {}) { _, _ -> } } }
 }

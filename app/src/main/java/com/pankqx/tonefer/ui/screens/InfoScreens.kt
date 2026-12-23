@@ -42,7 +42,17 @@ private fun Rows(vararg rows: Pair<String, String>) {
 @Composable
 fun InstructionsScreen(onBack: () -> Unit) {
     SubScreen("Instructions", onBack) {
-        RetroWindow("01  Connect", Modifier.fillMaxWidth()) {
+        RetroWindow("Phone to phone", Modifier.fillMaxWidth(), dot = LocalTone.current.accent) {
+            Rows(
+                "Be on the same network" to "Same Wi‑Fi, or turn on one phone's hotspot and join it from the other. It doesn't need internet.",
+                "Open Tonefer on both" to "Their username appears under Nearby. Tap it. They tap Accept once, after checking both phones show the same number.",
+                "Send" to "Pick photos, videos, files, folders, apps, music or contacts. Use Select all for a whole album. Everything goes straight into their gallery and folders.",
+                "Next time" to "They're saved. Tap the name and send, no asking. The history stays until you clear it.",
+                "If someone doesn't show up" to "Check both are on the same Wi‑Fi. College and café networks often stop phones from seeing each other: use a hotspot there. Names are visible while Tonefer is open, and for a minute or two after.",
+                "iPhone, or no app" to "Menu ⋮ → Send with a QR code. They scan it and get the files in their browser.",
+            )
+        }
+        RetroWindow("01  Laptop: connect", Modifier.fillMaxWidth()) {
             Rows(
                 "USB tethering (fastest)" to "Plug the phone into the laptop and turn on Settings → Hotspot & tethering → USB tethering.",
                 "Phone hotspot" to "Turn on your hotspot and join it from the laptop. After the one-click setup on Ubuntu, the laptop joins by itself.",
@@ -51,8 +61,9 @@ fun InstructionsScreen(onBack: () -> Unit) {
         }
         RetroWindow("02  Pair once", Modifier.fillMaxWidth()) {
             Rows(
-                "Open Tonefer on the laptop" to "The “Pair a phone” window shows a QR code.",
-                "Scan it here" to "Tap “Scan pairing code”. If the camera can't read it, copy the link from the laptop and use “Paste pairing link”.",
+                "The easy way" to "Open Tonefer on the laptop. It appears under Nearby on the phone: tap it, then press Accept on the laptop.",
+                "Or with the code" to "The laptop's “Pair a phone” window shows a QR code.",
+                "Scan it here" to "Menu ⋮ → Pair a laptop with its code → “Scan pairing code”. If the camera can't read it, copy the link from the laptop and use “Paste pairing link”.",
                 "That's it" to "Tonefer finds the laptop by itself from now on, even when its address changes.",
             )
         }
@@ -111,7 +122,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Text("Version $version", color = tone.muted, fontSize = ts(12.5f))
             UpdateBlock()
             Spacer(Modifier.height(12.dp))
-            Text("Private, offline transfer between your phone and your laptop.", fontSize = ts(13.5f))
+            Text("Private, offline transfer between phones and laptops.", fontSize = ts(13.5f))
             Spacer(Modifier.height(14.dp))
             Label("Developed & owned by")
             Spacer(Modifier.height(2.dp))

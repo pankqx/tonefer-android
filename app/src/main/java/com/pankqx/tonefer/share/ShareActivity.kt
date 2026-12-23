@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -18,9 +17,7 @@ import androidx.compose.ui.window.Dialog
 import com.pankqx.tonefer.R
 import com.pankqx.tonefer.ui.components.RetroButton
 import com.pankqx.tonefer.ui.components.RetroWindow
-import com.pankqx.tonefer.ui.theme.LocalTone
 import com.pankqx.tonefer.ui.theme.ToneferTheme
-import com.pankqx.tonefer.ui.theme.ts
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.pankqx.tonefer.ToneferApp
@@ -36,9 +33,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Target for "Share → Tonefer". Asks where it goes: your laptop, or phones nearby through
- * Phone to phone (they need no app: they scan a code and open it in the browser). Copies what
- * was shared into private storage first, because shared-URI permissions end when this closes.
+ * Target for "Share → Tonefer". Asks where it goes: your laptop, or someone nearby. For the
+ * laptop it copies what was shared into private storage first, because the permission to read it
+ * ends when this closes; for people it hands the permission on to the main screen.
  */
 class ShareActivity : ComponentActivity() {
 
@@ -52,69 +49,34 @@ class ShareActivity : ComponentActivity() {
             finish()
             return
         }
+        // Nothing paired: go straight to the list of people.
+        if (app.settings.current.pairing == null) { toPeople(uris, text); return }
         val count = if (text != null) "this note" else if (uris.size == 1) "this" else "${uris.size} items"
         setContent {
             val settings by app.settings.state.collectAsState()
-            val host by app.host.state.collectAsState()
-            val people by app.host.people.collectAsState()
             ToneferTheme(settings) {
-                val tone = LocalTone.current
                 Dialog(onDismissRequest = { finish() }) {
                     RetroWindow("Send $count to", onClose = { finish() }) {
                         val laptop = settings.pairing?.laptop?.ifBlank { null } ?: "laptop"
-                        RetroButton(if (settings.pairing != null) "My laptop · $laptop" else "Laptop (pair it first)", primary = true,
-                            icon = R.drawable.ic_arrows, enabled = settings.pairing != null, modifier = Modifier.fillMaxWidth(),
-                            onClick = { toLaptop(app, uris, text) })
+                        RetroButton("My laptop · $laptop", icon = R.drawable.ic_arrows, modifier = Modifier.fillMaxWidth(), onClick = { toLaptop(app, uris, text) })
                         Spacer(Modifier.height(10.dp))
-                        RetroButton(
-                            when {
-                                host.running && people.isNotEmpty() -> "Phones nearby · ${people.size} connected"
-                                else -> "Another phone (no app needed)"
-                            },
-                            icon = R.drawable.ic_users, modifier = Modifier.fillMaxWidth(), onClick = { toPhones(app, uris, text) },
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            if (host.running) "Everyone in your Phone to phone room gets it."
-                            else "Shows a code. The other phone scans it with the camera, opens Tonefer in its browser and gets it, iPhone included.",
-                            color = tone.muted, fontSize = ts(12f),
-                        )
+                        RetroButton("Someone nearby", primary = true, icon = R.drawable.ic_users, modifier = Modifier.fillMaxWidth(), onClick = { toPeople(uris, text) })
                     }
                 }
             }
         }
     }
 
-    /** Phone to phone: offer it in the room. If the room isn't open yet, open it and show its code. */
-    private fun toPhones(app: ToneferApp, uris: List<Uri>, text: String?) {
-        lifecycleScope.launch {
-            val wasRunning = app.host.state.value.running
-            withContext(Dispatchers.IO) {
-                app.host.start()
-                if (text != null) app.host.sendText(text)
-                else app.host.sendStaged(uris.mapNotNull { stageForHost(app, it) })
-            }
-            if (wasRunning) Toast.makeText(app, "Shared with the phones in Phone to phone", Toast.LENGTH_SHORT).show()
-            else {
-                Toast.makeText(app, "Ready. Let the other phone scan the code.", Toast.LENGTH_LONG).show()
-                startActivity(Intent(this@ShareActivity, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra(MainActivity.EXTRA_SCREEN, "host"))
-            }
-            finish()
-        }
+    /** Opens the list of people with these files ready. Passes the permission to read them along. */
+    private fun toPeople(uris: List<Uri>, text: String?) {
+        val i = Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_CHOOSE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(MainActivity.EXTRA_SCREEN, "people")
+        if (uris.isNotEmpty()) i.clipData = android.content.ClipData.newRawUri(null, uris[0]).also { c -> uris.drop(1).forEach { c.addItem(android.content.ClipData.Item(it)) } }
+        else i.putExtra(Intent.EXTRA_TEXT, text)
+        try { startActivity(i) } catch (_: Exception) { Toast.makeText(this, "Couldn't open those. Try sending them from Tonefer.", Toast.LENGTH_LONG).show() }
+        finish()
     }
-
-    /** Copies one shared item into Phone to phone's own folder, so it stays available. */
-    private fun stageForHost(app: ToneferApp, uri: Uri): Pair<File, String>? = try {
-        val src = app.client.outgoingFrom(uri)
-        val dir = File(app.host.dir, "sent").apply { mkdirs() }
-        var f = File(dir, ToneferClient.safeName(src.name))
-        var n = 1
-        while (f.exists()) f = File(dir, ToneferClient.safeName(src.name).let { it.substringBeforeLast('.') + " (${n++})" + it.substringAfterLast('.', "").let { e -> if (e.isEmpty()) "" else ".$e" } })
-        src.open().use { i -> f.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
-        f to src.mime
-    } catch (_: Exception) { null }
 
     private fun toLaptop(app: ToneferApp, uris: List<Uri>, text: String?) {
 

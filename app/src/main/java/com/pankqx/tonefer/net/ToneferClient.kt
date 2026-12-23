@@ -78,6 +78,7 @@ class ToneferClient(
     private val scope: CoroutineScope,
 ) {
     private val http = OkHttpClient.Builder()
+        .socketFactory(com.pankqx.tonefer.nearby.LanNet(context).factory)
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

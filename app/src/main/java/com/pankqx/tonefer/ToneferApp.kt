@@ -30,6 +30,8 @@ class ToneferApp : Application() {
     val updater by lazy { com.pankqx.tonefer.util.Updater(this) }
     /** Phone to phone: this phone serving another phone directly. */
     val host by lazy { com.pankqx.tonefer.p2p.PhoneHost(this) }
+    /** App to app: people on the same Wi‑Fi or hotspot. */
+    val nearby by lazy { com.pankqx.tonefer.nearby.Nearby(this) }
     private var lastUpdateCheck = 0L
         private set
 
@@ -73,6 +75,7 @@ class ToneferApp : Application() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 inForeground = true
+                nearby.enter()
                 // Look for a new version when the app is opened, at most twice a day.
                 val now = System.currentTimeMillis()
                 if (settings.current.updateCheck && now - lastUpdateCheck > 12 * 3600_000L) {
@@ -87,6 +90,7 @@ class ToneferApp : Application() {
 
             override fun onStop(owner: LifecycleOwner) {
                 inForeground = false
+                nearby.leave()
                 if (!settings.current.background) client.stop()
             }
         })
@@ -123,7 +127,7 @@ class ToneferApp : Application() {
         }
     }
 
-    private fun buzz() {
+    fun buzz() {
         try {
             getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (_: Exception) { }

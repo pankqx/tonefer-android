@@ -21,6 +21,20 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Finding people on the same Wi-Fi or hotspot, and keeping it awake during a transfer. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Send → Music and Send → Contacts. Asked for only when those tabs are opened. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+    <!-- Send → Apps: list the apps that have an icon on the home screen. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
@@ -106,6 +120,16 @@
             android:name=".p2p.HostService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Runs only while something is being sent or received app to app. -->
+        <service
+            android:name=".nearby.NearbyService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <receiver
+            android:name=".nearby.InstallReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".service.CopyReceiver"

@@ -134,7 +134,7 @@ private fun <T> withDays(list: List<T>, time: (T) -> Long): List<Any> {
 /** The phone's photos, videos and files, newest first, with a reels-style viewer. Everything stays on the phone. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun GalleryScreen(app: ToneferApp, onBack: () -> Unit) {
+fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Unit) {
     val tone = LocalTone.current
     val context = LocalContext.current
 
@@ -213,25 +213,8 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit) {
         }
     }
     // Send to the laptop, or to the phones connected by Phone to phone (asks when both are possible).
-    val host by app.host.state.collectAsState()
-    var sendChoice by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    fun toLaptop(uris: List<Uri>) {
-        val outgoing = uris.map { app.client.outgoingFrom(it) }
-        Toast.makeText(context, "Sending ${uris.size} to your laptop", Toast.LENGTH_SHORT).show()
-        app.scope.launch { app.client.sendFiles(outgoing) }
-    }
-    fun toPhones(uris: List<Uri>) {
-        app.host.sendUris(uris)
-        Toast.makeText(context, "Shared ${uris.size} with the phones in Phone to phone", Toast.LENGTH_SHORT).show()
-    }
-    fun send(uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        when {
-            host.running && app.settings.current.pairing != null -> sendChoice = uris
-            host.running -> toPhones(uris)
-            else -> toLaptop(uris)
-        }
-    }
+    /** Who gets it is chosen next, on the list of people. */
+    fun send(uris: List<Uri>) { if (uris.isNotEmpty()) onSend(uris) }
     fun open(f: FileItem) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(f.uri, f.mime)
@@ -332,16 +315,8 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit) {
             ) {
                 val chosen: List<Pair<Long, Uri>> = if (show == Show.FILES) files.orEmpty().filter { it.id in picked }.map { it.id to it.uri }
                 else items.filter { it.id in picked }.map { it.id to it.uri }
-                RetroButton(if (host.running && app.settings.current.pairing == null) "Send to phones" else "Send", onClick = { send(chosen.map { it.second }); picked = emptySet() }, modifier = Modifier.weight(1f), primary = true)
+                RetroButton("Send", onClick = { send(chosen.map { it.second }); picked = emptySet() }, modifier = Modifier.weight(1f), primary = true)
                 RetroButton("Delete", onClick = { delete(chosen) }, modifier = Modifier.weight(1f), danger = true)
-            }
-        }
-
-        if (sendChoice.isNotEmpty()) androidx.compose.ui.window.Dialog(onDismissRequest = { sendChoice = emptyList() }) {
-            com.pankqx.tonefer.ui.components.RetroWindow("Send ${sendChoice.size} to", onClose = { sendChoice = emptyList() }) {
-                RetroButton("Laptop", icon = R.drawable.ic_arrows, modifier = Modifier.fillMaxWidth(), primary = true, onClick = { toLaptop(sendChoice); sendChoice = emptyList() })
-                Spacer(Modifier.height(8.dp))
-                RetroButton("Phones in Phone to phone", icon = R.drawable.ic_users, modifier = Modifier.fillMaxWidth(), onClick = { toPhones(sendChoice); sendChoice = emptyList() })
             }
         }
 
