@@ -103,7 +103,7 @@ object FilesIndex {
 
     /** True when Tonefer may list every file (Android's "All files access", or the old storage permission). */
     fun allowed(context: Context): Boolean =
-        if (android.os.Build.VERSION.SDK_INT >= 30) android.os.Environment.isExternalStorageManager()
+        if (android.os.Build.VERSION.SDK_INT >= 30) try { android.os.Environment.isExternalStorageManager() } catch (_: RuntimeException) { false }   // no shared storage right now
         else context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     fun load(context: Context): List<FileItem> {
