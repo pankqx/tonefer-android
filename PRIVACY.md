@@ -10,7 +10,8 @@ Tonefer moves notes, photos and files between your phone and your own laptop. It
 
 ## How your data moves
 
-- Data travels only between your phone and your laptop, over a network you control: the phone's hotspot, USB tethering or a shared Wi‑Fi network.
+- While Tonefer is open, other devices on the same Wi‑Fi or hotspot can see your username. They can't send you anything until you accept them.
+- Data travels only between your phone and the laptop or phones you connected, over a network you control: the phone's hotspot, USB tethering or a shared Wi‑Fi network.
 - Every note and file is encrypted end to end with XSalsa20‑Poly1305 using a 256‑bit key. The key is created on your laptop and shared only through the QR code you scan.
 - Received files are kept in the app's private storage, and in your gallery or Downloads folder only if you turn on auto-save or tap Save.
 
@@ -19,7 +20,9 @@ Tonefer moves notes, photos and files between your phone and your own laptop. It
 | Permission | Why |
 |---|---|
 | Camera | Scanning the pairing QR code. Images are processed on the device and not stored. |
-| Network access | Talking to your laptop on the local network. |
+| Network access, Wi‑Fi state | Finding and talking to your laptop and people nearby on the local network. |
+| Music, contacts | Only when you open those tabs in Send. Only what you pick is sent. |
+| List of apps | Showing your installed apps in Send → Apps. It never leaves the phone. |
 | Notifications | Telling you when something arrives (optional). |
 | Foreground service (connected device) | Staying connected to your laptop in the background (optional, Settings → Connection). |
 

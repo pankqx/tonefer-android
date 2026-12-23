@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.0 — December 2026
+
+- **Phone to phone, app to app.** Open Tonefer on both phones, on the same Wi‑Fi or hotspot: usernames appear by themselves. Tap one, they tap Accept once, and you're connected from then on
+- **Everything lands in the gallery by itself.** 50 photos arrive as one transfer with one progress bar. Nothing to download one by one
+- **New Send screen:** photos and videos by day or album, files, folders, installed apps, music and contacts, with *Select* and *Select all* everywhere. Optionally *Pack into one zip*
+- **One list for everyone:** people and your laptop on the first screen, each with their own history, kept until you delete it
+- **Interrupted transfers continue** from where they stopped
+- **Pair a laptop by tapping it** (needs Tonefer 1.16.0 on the laptop). The code still works
+- **Give Tonefer to a friend** (menu): they scan a code and install it from your phone, no internet
+- Works on a hotspot without internet even when mobile data is on
+- The QR code and web page stay for iPhones and phones without the app
+
 ## 1.13.0 — December 2026
 
 - **Chats open at the newest message**, like WhatsApp, on the laptop chat and in Phone to phone. They stay at the bottom while photos load and messages arrive; scroll up and a round ↓ button counts what's new

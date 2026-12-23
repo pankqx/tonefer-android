@@ -76,7 +76,6 @@ import com.pankqx.tonefer.ui.components.backdrop
 import com.pankqx.tonefer.ui.components.clickableNoRipple
 import com.pankqx.tonefer.ui.components.rememberChatFollow
 import com.pankqx.tonefer.ui.screens.MenuRow
-import com.pankqx.tonefer.ui.screens.ProgressBar
 import com.pankqx.tonefer.ui.screens.RetroMenu
 import com.pankqx.tonefer.ui.theme.LocalTone
 import com.pankqx.tonefer.ui.theme.ts
@@ -245,7 +244,9 @@ private fun Bubble(app: ToneferApp, id: String, m: Msg, move: Move?, onOpen: () 
             }
             if (move != null) {
                 Spacer(Modifier.height(8.dp))
-                ProgressBar(move.progress)
+                Box(Modifier.fillMaxWidth().height(6.dp).background(ink.copy(alpha = .22f))) {
+                    Box(Modifier.fillMaxWidth(move.progress).height(6.dp).background(if (m.mine) tone.mineInk else tone.accent))
+                }
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -312,7 +313,7 @@ private fun Thumb(f: Shared, modifier: Modifier) {
     }
     Box(modifier.background(tone.soft), contentAlignment = Alignment.Center) {
         bmp?.let { Image(it.asImageBitmap(), f.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            ?: Text(f.name.substringAfterLast('.', "").take(4).uppercase(), color = tone.muted, fontSize = ts(11f))
+            ?: if (!f.mime.startsWith("video/")) Text(f.name.substringAfterLast('.', "").take(4).uppercase(), color = tone.muted, fontSize = ts(11f)) else Unit
         if (f.mime.startsWith("video/")) Text("▶", color = Color.White, fontSize = ts(16f), modifier = Modifier.background(Color(0x80000000)).padding(horizontal = 9.dp, vertical = 4.dp))
     }
 }

@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
 /** Where the menu on the first screen can go. */
 class HomeLinks(
     val gallery: () -> Unit = {}, val pairLaptop: () -> Unit = {}, val qr: () -> Unit = {},
-    val settings: () -> Unit = {}, val help: () -> Unit = {}, val about: () -> Unit = {},
+    val give: () -> Unit = {}, val settings: () -> Unit = {}, val help: () -> Unit = {}, val about: () -> Unit = {},
 )
 
 /** The first screen: everyone you can send to, the laptop included. Tap one to start. */
@@ -147,6 +147,7 @@ fun PeopleScreen(app: ToneferApp, onChat: (String) -> Unit, onLaptop: () -> Unit
                     RetroMenu(menu, onDismiss = { menu = false }) {
                         MenuRow("Gallery") { menu = false; links.gallery() }
                         MenuRow("Send with a QR code") { menu = false; links.qr() }
+                        MenuRow("Give Tonefer to a friend") { menu = false; links.give() }
                         MenuRow("Pair a laptop with its code") { menu = false; links.pairLaptop() }
                         MenuRow("Turn on hotspot") { menu = false; Hotspot.open(context) }
                         MenuRow("Settings") { menu = false; links.settings() }

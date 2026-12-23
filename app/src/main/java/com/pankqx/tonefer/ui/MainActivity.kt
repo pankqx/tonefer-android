@@ -167,6 +167,7 @@ private fun Screens(app: ToneferApp, wanted: androidx.compose.runtime.MutableSta
             onSend = { chat = ""; go(Screen.SEND) },
             links = HomeLinks(
                 gallery = { screen = Screen.GALLERY }, pairLaptop = { screen = Screen.PAIR }, qr = { shareByCode(app); screen = Screen.HOST },
+                give = { app.nearby.tray.value = Tray(listOf(com.pankqx.tonefer.nearby.Sources.tonefer(context)), false); shareByCode(app); screen = Screen.HOST },
                 settings = { go(Screen.SETTINGS) }, help = { help = true }, about = { screen = Screen.ABOUT },
             ),
         )

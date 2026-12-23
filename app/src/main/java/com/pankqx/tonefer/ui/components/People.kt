@@ -48,7 +48,7 @@ fun personColor(id: String): Pair<Color, Color> {
     return when ((id.hashCode() and 0x7fffffff) % 3) {
         0 -> tone.accent to tone.accentInk
         1 -> tone.danger to tone.paper
-        else -> tone.sun to tone.ink
+        else -> tone.sun to Color(0xFF16261E)   // the yellow is light in both themes
     }
 }
 

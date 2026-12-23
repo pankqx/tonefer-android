@@ -2,15 +2,15 @@
 
 # Tonefer for Android
 
-**Private, offline transfer between your phone and your laptop.**
+**Private, offline transfer between phones and laptops.**
 
 Developed and owned by **K S Pankaj**
 
 The Android companion to [Tonefer](https://github.com/pankqx/tonefer). Share notes, photos and files to your laptop in one tap, end-to-end encrypted, over your own hotspot, USB cable or Wi‑Fi.
 
 <p>
-  <img src="docs/screenshots/02-home.png" width="230" alt="Timeline">
-  <img src="docs/screenshots/01-pair.png" width="230" alt="Pairing">
+  <img src="docs/screenshots/20-people.png" width="230" alt="People nearby">
+  <img src="docs/screenshots/24-chat.png" width="230" alt="Chat">
   <img src="docs/screenshots/06-settings.png" width="230" alt="Settings">
 </p>
 
@@ -22,22 +22,25 @@ The Android companion to [Tonefer](https://github.com/pankqx/tonefer). Share not
 
 | | |
 |---|---|
-| **Share → Tonefer** | Send from Gallery, Files, Chrome or any app in one tap: to your laptop, or to another phone that has no app (it scans a code). |
-| **Finds your laptop** | Pair once by QR code. Tonefer then finds the laptop by itself on your hotspot, USB tethering or Wi‑Fi, even when its address changes. |
+| **Phone to phone** | Open Tonefer on both phones, on the same Wi‑Fi or hotspot. Usernames appear by themselves: tap one, they accept once, and you're connected from then on. |
+| **Send anything** | Photos, videos, files, folders, installed apps, music and contacts, with *Select all* and an optional single zip. They land straight in the other phone's gallery and folders. |
+| **History per person** | Every chat is kept until you delete it. Interrupted transfers carry on where they stopped. |
+| **Share → Tonefer** | Send from Gallery, Files, Chrome or any app: to your laptop or to someone nearby. |
+| **Finds your laptop** | Tap the laptop in the list and press Accept on it, or scan its QR code. Once. Tonefer then finds the laptop by itself on your hotspot, USB tethering or Wi‑Fi, even when its address changes. |
 | **Background delivery** | Notes and photos from the laptop arrive while the app is closed, with *Copy* on note notifications. |
 | **Auto-save & auto-copy** | Photos go to `Pictures/Tonefer` and notes to the clipboard, each optional. |
-| **End-to-end encrypted** | XSalsa20‑Poly1305 (NaCl `secretbox`) with a 256‑bit key exchanged only through the QR code. No servers or accounts. |
+| **End-to-end encrypted** | XSalsa20‑Poly1305 (NaCl `secretbox`) with a 256‑bit key, exchanged through the QR code or an X25519 handshake you confirm with a four-digit number ([how it works](docs/NEARBY.md)). No servers or accounts. |
 | **Customisable** | Theme, text size, typeface, background, window style, photo quality, notifications and background connection. |
-| **Phone to phone** | No laptop needed: show a QR code and any other phone (iPhone too) scans it with its camera. Notes, photos, files and folders go straight between the phones, encrypted, over the hotspot. A People tab shows who sent what, and each person gets their own folder. |
+| **iPhone, or no app?** | Menu ⋮ → *Send with a QR code*: any other phone scans it with its camera and uses its browser. Notes, photos, files and folders go straight between the phones, encrypted, over the hotspot. A People tab shows who sent what, and each person gets their own folder. |
 | **Old-school by design** | Paper-and-ink windows with pinstriped title bars and IBM Plex Mono, matching the laptop app. |
 
 ## Install
 
 1. Download **[tonefer.apk](https://github.com/pankqx/tonefer-android/releases/latest/download/tonefer.apk)** (latest release).
 2. Open it on your phone and allow *Install unknown apps* for your browser or file manager when asked.
-3. Open **Tonefer → Scan pairing code**, and scan the code shown by Tonefer on your laptop.
+3. Pick a username. For a laptop, open Tonefer on it and tap its name on the phone, or use Menu ⋮ → *Pair a laptop with its code*.
 
-Requires Android 10 or newer, and Tonefer running on the laptop ([setup guide](https://github.com/pankqx/tonefer/blob/main/GUIDE.md)).
+Requires Android 10 or newer. To use it with a laptop, see its [setup guide](https://github.com/pankqx/tonefer/blob/main/GUIDE.md).
 
 ## Customisation (Menu ⋮ → Settings)
 
@@ -57,6 +60,8 @@ app/src/main/java/com/pankqx/tonefer/
 ├── data/                      Settings (DataStore), pairing link parsing, history items
 ├── net/Discovery.kt           Finds the laptop by probing local subnets with the pairing token
 ├── net/ToneferClient.kt       WebSocket session, encrypted upload/download, reconnect loop
+├── nearby/                    App to app: NearbyCore.java (finding, connecting, sending), people,
+│                              chat and Send screens. Protocol: docs/NEARBY.md
 ├── p2p/                       Phone to phone: HostCore.java (HTTP + WebSocket server speaking the
 │                              laptop's protocol), PhoneHost (session state), HostScreen (QR code)
 ├── service/                   Foreground service for background delivery, notifications

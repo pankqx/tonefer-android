@@ -49,6 +49,7 @@ fun InstructionsScreen(onBack: () -> Unit) {
                 "Send" to "Pick photos, videos, files, folders, apps, music or contacts. Use Select all for a whole album. Everything goes straight into their gallery and folders.",
                 "Next time" to "They're saved. Tap the name and send, no asking. The history stays until you clear it.",
                 "If someone doesn't show up" to "Check both are on the same Wi‑Fi. College and café networks often stop phones from seeing each other: use a hotspot there. Names are visible while Tonefer is open, and for a minute or two after.",
+                "They don't have Tonefer yet?" to "Menu ⋮ → Give Tonefer to a friend. They scan the code, download the app from your phone and install it. No internet needed.",
                 "iPhone, or no app" to "Menu ⋮ → Send with a QR code. They scan it and get the files in their browser.",
             )
         }

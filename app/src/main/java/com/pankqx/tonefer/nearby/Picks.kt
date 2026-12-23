@@ -203,6 +203,12 @@ object Sources {
         }.sortedBy { it.name.lowercase() }
     }
 
+    /** Tonefer itself, for a friend who doesn't have it yet. */
+    fun tonefer(context: Context): Pick {
+        val f = File(context.applicationInfo.sourceDir)
+        return Pick("app:self", "Tonefer.apk", "application/vnd.android.package-archive", f.length()) { FileInputStream(f) }
+    }
+
     fun music(context: Context): List<Pick> {
         val out = ArrayList<Pick>()
         val base = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
