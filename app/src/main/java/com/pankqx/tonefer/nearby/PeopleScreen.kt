@@ -307,7 +307,7 @@ fun NameScreen(app: ToneferApp) {
         Text("Pick a username", fontSize = ts(25f), fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         NameField("", "Continue") { n ->
-            scope.launch { app.settings.update { it.copy(myName = n) }; app.nearby.enter(); app.client.announceName() }
+            scope.launch { app.settings.update { it.copy(myName = n) }; app.client.announceName() }
         }
         Spacer(Modifier.height(22.dp))
         Text("Phone to phone and phone to laptop. No internet, no cloud, no ads.", color = tone.muted, fontSize = ts(12.5f))

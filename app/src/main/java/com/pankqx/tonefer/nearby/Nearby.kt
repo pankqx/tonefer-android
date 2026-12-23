@@ -123,7 +123,11 @@ class Nearby(private val app: ToneferApp) : NearbyCore.Listener {
                 } catch (_: Exception) { }
             }
         }
-        app.scope.launch { app.settings.state.map { it.myName }.distinctUntilChanged().collect { if (it.isNotBlank()) core?.setName(it) } }
+        app.scope.launch { app.settings.state.map { it.myName }.distinctUntilChanged().collect {
+            if (it.isBlank()) return@collect
+            // The first username was just chosen: start looking now.
+            if (core == null && app.inForeground) enter() else core?.setName(it)
+        } }
     }
 
     fun enter() {
@@ -132,7 +136,11 @@ class Nearby(private val app: ToneferApp) : NearbyCore.Listener {
             synchronized(this@Nearby) {
                 if (core != null || app.settings.current.myName.isBlank()) return@synchronized
                 try {
-                    core = NearbyCore(app.client.device, app.settings.current.myName, this@Nearby, LanNet(app)).also { it.start() }
+                    // Kept before starting: people can be found within milliseconds.
+                    val c = NearbyCore(app.client.device, app.settings.current.myName, this@Nearby, LanNet(app))
+                    core = c
+                    c.start()
+                    onPeers()
                     runCatching { multicast.acquire() }
                 } catch (e: Exception) { core = null; _notices.tryEmit("Couldn't start looking for people nearby") }
             }
