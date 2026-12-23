@@ -11,6 +11,8 @@
 - **Give Tonefer to a friend** (menu): they scan a code and install it from your phone, no internet
 - Works on a hotspot without internet even when mobile data is on
 - The QR code and web page stay for iPhones and phones without the app
+- **Hide yourself** from people nearby in Settings. Search in apps, music, contacts and files. Delete received files from the chat
+- Security: the page behind the QR code only runs its own scripts, received files are treated as what their name says, and names can't hide their real ending
 
 ## 1.13.0 — December 2026
 
