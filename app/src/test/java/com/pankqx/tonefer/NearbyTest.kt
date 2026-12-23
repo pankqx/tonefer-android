@@ -34,7 +34,7 @@ import kotlin.random.Random
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class NearbyTest {
-    private class Side(id: String, name: String, port: Int, val net: Net = Net()) : NearbyCore.Listener {
+    internal class Side(id: String, name: String, port: Int, val net: Net = Net(), beacon: Int = 18_767) : NearbyCore.Listener {
         val keys = ConcurrentHashMap<String, ByteArray>()
         val texts = LinkedBlockingQueue<String>()
         val files = ConcurrentHashMap<Int, File>()
@@ -43,7 +43,7 @@ class NearbyTest {
         val dir: File = kotlin.io.path.createTempDirectory("near").toFile()
         @Volatile var code = ""
         @Volatile var accept = true
-        val core = NearbyCore(id, name, this, net, port, 18_767)
+        val core = NearbyCore(id, name, this, net, port, beacon)
         override fun onPeers() {}
         override fun onRequest(id: String, name: String, code: String) { this.code = code; core.answer(id, accept) }
         override fun onRequestGone(id: String) {}
@@ -74,7 +74,7 @@ class NearbyTest {
     }
 
     /** Cuts each connection after [dropAfter] bytes, like walking out of range. */
-    private class Net : NearbyCore.Net {
+    internal class Net : NearbyCore.Net {
         @Volatile var dropAfter = Long.MAX_VALUE
         override fun socket(host: String) = object : Socket() {
             override fun getOutputStream(): OutputStream {
