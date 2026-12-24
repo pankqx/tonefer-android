@@ -50,7 +50,7 @@ fun InstructionsScreen(onBack: () -> Unit) {
                 "Next time" to "They're saved. Tap the name and send, no asking. The history stays until you clear it.",
                 "If someone doesn't show up" to "Check both are on the same Wi‑Fi. College and café networks often stop phones from seeing each other: use a hotspot there. Names are visible while Tonefer is open, and for a minute or two after.",
                 "They don't have Tonefer yet?" to "Menu ⋮ → Give Tonefer to a friend. They scan the code, download the app from your phone and install it. No internet needed.",
-                "iPhone, or no app" to "Menu ⋮ → Send with a QR code. They scan it and get the files in their browser.",
+                "iPhone, or no app" to "Menu ⋮ → Send with a QR code. They scan it and get the files in their browser. Each code lets one phone in, and nobody sees what was sent before they joined.",
             )
         }
         RetroWindow("01  Laptop: connect", Modifier.fillMaxWidth()) {
@@ -63,7 +63,8 @@ fun InstructionsScreen(onBack: () -> Unit) {
         RetroWindow("02  Pair once", Modifier.fillMaxWidth()) {
             Rows(
                 "The easy way" to "Open Tonefer on the laptop. It appears under Nearby on the phone: tap it, then press Accept on the laptop.",
-                "Or with the code" to "The laptop's “Pair a phone” window shows a QR code.",
+                "Or with the code" to "The laptop's “Connect a phone” window shows a QR code. Each code connects one phone.",
+                "Your own chat" to "This phone and the laptop share a private chat. Other phones that connect to the laptop never see it, and you don't see theirs.",
                 "Scan it here" to "Menu ⋮ → Pair a laptop with its code → “Scan pairing code”. If the camera can't read it, copy the link from the laptop and use “Paste pairing link”.",
                 "That's it" to "Tonefer finds the laptop by itself from now on, even when its address changes.",
             )
@@ -76,6 +77,13 @@ fun InstructionsScreen(onBack: () -> Unit) {
                 "Received photos & files" to "Saved automatically to Pictures/Tonefer (change this in Settings), or tap ↓ to save and the link icon to share.",
             )
         }
+        RetroWindow("Gallery", Modifier.fillMaxWidth()) {
+            Rows(
+                "Everything on this phone" to "Menu ⋮ → Gallery. One tab each for photos, videos, PDFs, documents, music, zips, apps and the rest, from the phone and its SD card.",
+                "Find and send" to "Search by name or folder, sort by newest or largest. Hold one to select, then Select all and Send.",
+                "Allow it once" to "Android asks for “All files access” to list anything besides photos and videos.",
+            )
+        }
         RetroWindow("04  Customise", Modifier.fillMaxWidth()) {
             Rows(
                 "Settings" to "Menu ⋮ → Settings: theme, text size, typeface, background, window style, auto-save, auto-copy, photo quality, notifications and background connection.",
@@ -85,7 +93,8 @@ fun InstructionsScreen(onBack: () -> Unit) {
             Rows(
                 "“Can't reach your laptop”" to "Make sure Tonefer is running on the laptop and both devices are on the same hotspot, USB link or Wi‑Fi. Then tap Retry.",
                 "Still not connecting" to "On Ubuntu, open the firewall: sudo ufw allow 8765/tcp. On Windows, mark the hotspot as a Private network.",
-                "“This phone was unpaired”" to "Someone used “Unpair all phones” on the laptop. Scan the new code.",
+                "“This phone was disconnected”" to "It was removed on the laptop, or the laptop was updated to 1.17, where every phone gets its own key. Scan the code the laptop shows now.",
+                "Your old chat is missing" to "It is still on the laptop. There, click your phone under Phones and press “Give back earlier chat”.",
             )
         }
     }
@@ -132,7 +141,7 @@ fun AboutScreen(onBack: () -> Unit) {
         RetroWindow("Privacy", Modifier.fillMaxWidth()) {
             Rows(
                 "No cloud, no account" to "Everything moves directly between your devices over your own hotspot, cable or Wi‑Fi. Tonefer has no servers.",
-                "End-to-end encrypted" to "Each note and file is sealed with XSalsa20‑Poly1305 using a 256‑bit key shared once through the QR code.",
+                "End-to-end encrypted" to "Each note and file is sealed with XSalsa20‑Poly1305 using a 256‑bit key that only this phone and the other side have.",
                 "No tracking" to "No analytics, ads or crash reporters. The pairing key is excluded from backups.",
             )
         }

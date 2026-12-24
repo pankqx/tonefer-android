@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0 — December 2026
+
+- **A new phone never sees your history.** Every phone now has its own key and its own chat, with the laptop (needs Tonefer 1.17.0 there) and on the QR code this phone shows. A code connects one phone; the next one gets the next code
+- **After updating the laptop, connect once more.** The old key was shared by every phone, so it no longer works. Your old history is still on the laptop and can be given back to your phone there
+- **QR code:** what you send to everyone reaches the phones that are here, never someone who joins later. A private note to someone who has just left waits for them instead of going to everyone. *Remove* disconnects one person
+- **Gallery shows everything on the phone** and its SD card: photos, videos, PDFs with their first page, documents, music, zips, apps and other files, with counts, search, sorting and *Select all*
+- **Send → Files** has the same groups
+- Scanning a new code on a phone that is still connected keeps its chat. A code that was already used says so
+- Security: files in a room can only be downloaded by the phones they were sent to
+
 ## 2.0.0 — December 2026
 
 - **Phone to phone, app to app.** Open Tonefer on both phones, on the same Wi‑Fi or hotspot: usernames appear by themselves. Tap one, they tap Accept once, and you're connected from then on

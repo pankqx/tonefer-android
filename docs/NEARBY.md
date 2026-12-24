@@ -25,7 +25,8 @@ A asks, B is asked. Both make a one-time X25519 key pair.
 - Both screens show `SHA-512("tonefer-code" ‖ pubA ‖ pubB ‖ nonceA ‖ nonceB) mod 10000`. Someone in the
   middle would have to use different keys on each side, so the numbers would differ. Because A commits
   first, they can't search for keys that happen to match.
-- A laptop puts its pairing key in the sealed `yes`. After that the phone uses the normal laptop protocol.
+- A laptop puts a new key, made for this phone only, in the sealed `yes`. After that the phone uses the normal
+  laptop protocol. It starts with an empty chat and never sees other phones' messages.
 
 ## 3. Talking
 

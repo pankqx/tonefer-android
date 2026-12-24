@@ -24,7 +24,8 @@ The Android companion to [Tonefer](https://github.com/pankqx/tonefer). Share not
 |---|---|
 | **Phone to phone** | Open Tonefer on both phones, on the same Wi‑Fi or hotspot. Usernames appear by themselves: tap one, they accept once, and you're connected from then on. |
 | **Send anything** | Photos, videos, files, folders, installed apps, music and contacts, with *Select all* and an optional single zip. They land straight in the other phone's gallery and folders. |
-| **History per person** | Every chat is kept until you delete it. Interrupted transfers carry on where they stopped. |
+| **History per person** | Every chat is private to the two of you and kept until you delete it. A new phone starts empty. Interrupted transfers carry on where they stopped. |
+| **Gallery** | Everything on the phone and its SD card by kind: photos, videos, PDFs, documents, music, zips, apps and the rest. Search, sort, select all, send. |
 | **Share → Tonefer** | Send from Gallery, Files, Chrome or any app: to your laptop or to someone nearby. |
 | **Finds your laptop** | Tap the laptop in the list and press Accept on it, or scan its QR code. Once. Tonefer then finds the laptop by itself on your hotspot, USB tethering or Wi‑Fi, even when its address changes. |
 | **Background delivery** | Notes and photos from the laptop arrive while the app is closed, with *Copy* on note notifications. |
@@ -102,10 +103,10 @@ Tonefer has no servers, accounts, analytics, ads or crash reporting. See [PRIVAC
 
 ## Publishing on Google Play
 
-The Gallery's **Files** tab uses Android's *All files access* (`MANAGE_EXTERNAL_STORAGE`). That is fine for an app you install yourself. Google Play only allows it for apps whose main purpose needs it (file managers, backup apps), and asks for a declaration form. Before a Play upload, either:
+The Gallery's tabs for PDFs, documents and other files use Android's *All files access* (`MANAGE_EXTERNAL_STORAGE`). That is fine for an app you install yourself. Google Play only allows it for apps whose main purpose needs it (file managers, backup apps), and asks for a declaration form. Before a Play upload, either:
 
 1. fill in the *All files access* declaration in Play Console, explaining the file browser; or
-2. remove the `MANAGE_EXTERNAL_STORAGE` line from `app/src/main/AndroidManifest.xml`. Nothing else needs to change: the Files tab then shows its "Allow access" screen, and Photos and Videos keep working with the normal media permission.
+2. remove the `MANAGE_EXTERNAL_STORAGE` line from `app/src/main/AndroidManifest.xml`. Nothing else needs to change: those tabs then show an "Allow access" screen, and Photos and Videos keep working with the normal media permission.
 
 Release builds are signed with the key in the repository secrets (`TONEFER_KEYSTORE_*`). Use the same key for Play App Signing so existing installs can update.
 
