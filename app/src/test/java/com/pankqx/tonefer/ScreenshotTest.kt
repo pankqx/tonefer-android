@@ -3,6 +3,8 @@ package com.pankqx.tonefer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
@@ -229,7 +231,7 @@ class ScreenshotTest {
             f(4, "Trip budget.xlsx", "Download", 41_000), f(5, "Kesariya.mp3", "Music", 8_300_000), f(6, "Goa photos.zip", "Download/Tonefer", 214_000_000),
             f(7, "app-release.apk", "Download", 22_000_000), f(8, "recording", "Recordings", 1_200_000, "application/octet-stream"))
         try {
-            org.robolectric.Shadows.shadowOf(context.applicationContext as android.app.Application).grantPermissions(android.Manifest.permission.READ_MEDIA_IMAGES)
+            org.robolectric.Shadows.shadowOf(app as android.app.Application).grantPermissions(android.Manifest.permission.READ_MEDIA_IMAGES)
             compose.setContent { ToneferTheme(app.settings.current) { com.pankqx.tonefer.gallery.GalleryScreen(app, {}) {} } }
             compose.waitUntil(8000) { compose.onAllNodes(androidx.compose.ui.test.hasText("PDFs  2")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(androidx.compose.ui.test.hasText("PDFs  2")).performClick(); compose.waitForIdle()
