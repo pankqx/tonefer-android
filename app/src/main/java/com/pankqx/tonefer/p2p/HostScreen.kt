@@ -131,7 +131,8 @@ private enum class Tab { CHAT, RECEIVED, PEOPLE }
 
 /**
  * Phone to phone: a QR code for other phones' cameras, then a chat everyone in the room shares.
- * Tap a person at the top to send privately; guest codes give one person a private chat only.
+ * A code lets one phone in, and a phone that joins later never sees what was sent before. Tap a
+ * person at the top to send privately; guest codes give one person a private chat only.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -175,12 +176,20 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
     val follow = com.pankqx.tonefer.ui.components.rememberChatFollow(list, shown.size, shown.lastOrNull()?.from == "host")
     // As soon as someone connects, swap the big code for the conversation.
     LaunchedEffect(state.guests) { if (state.guests > 0) showCode = false }
-    // Someone you were writing to left: back to everyone.
-    LaunchedEffect(people) {
+    // Someone you were writing to left. A private note must never turn into one for everyone, so it
+    // stays addressed to them; only a person or guest code that is gone for good is dropped.
+    var saidLeft by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(people, contacts, codes, target) {
         val to = target.to
-        if (to != null && to != "host" && people.none { it.id == to }) {
-            Toast.makeText(context, "${target.label} left. Sending to everyone.", Toast.LENGTH_SHORT).show()
+        if (to == null || to == "host" || people.any { it.id == to }) { saidLeft = null; return@LaunchedEffect }
+        val name = target.label
+        if (if (target.session != null) codes.none { it.id == target.session } else contacts.none { it.id == to }) {
+            draft = ""
             target = PhoneHost.Target.EVERYONE
+            Toast.makeText(context, "$name is disconnected", Toast.LENGTH_SHORT).show()
+        } else if (saidLeft != to) {
+            saidLeft = to
+            Toast.makeText(context, "$name left. They get it when they come back.", Toast.LENGTH_SHORT).show()
         }
     }
     val view = LocalView.current
@@ -237,9 +246,9 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
                     MiniIcon(R.drawable.ic_more, "Menu", tone.ink) { menu = true }
                     RetroMenu(menu, onDismiss = { menu = false }) {
                         if (state.running) {
-                            MenuRow("Show room code") { menu = false; showCode = true }
+                            MenuRow("Add another phone") { menu = false; showCode = true }
                             MenuRow("Guest codes") { menu = false; guestPanel = true }
-                            MenuRow("New room code") { menu = false; host.newCode(); showCode = true }
+                            MenuRow("Disconnect everyone") { menu = false; host.disconnectAll(); showCode = true }
                             MenuRow("Turn on hotspot") { menu = false; hotspot() }
                         } else MenuRow("Start") { menu = false; start() }
                         MenuRow("Settings") { menu = false; onSettings() }
@@ -322,7 +331,7 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
                         }
                         items(shown, key = { it.id }) {
                             Box(Modifier.animateItem(fadeInSpec = tween(260), placementSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow))) {
-                                HostSlip(app, it, people, onDelete = { deleting = it }, onOpen = { item ->
+                                HostSlip(app, it, contacts, onDelete = { deleting = it }, onOpen = { item ->
                                     val i = media.indexOfFirst { m -> m.first.id == item.id }
                                     if (i >= 0) viewing = i
                                 })
@@ -333,7 +342,7 @@ fun HostScreen(app: ToneferApp, onBack: () -> Unit, onSettings: () -> Unit = {})
                     } else if (tab == Tab.RECEIVED) ReceivedGrid(media, Modifier.weight(1f)) { viewing = it }
                     else PeopleList(contacts, items, Modifier.weight(1f),
                         onOpen = { person = it; tab = Tab.CHAT },
-                        onForget = { host.forget(it.id) })
+                        onRemove = { host.remove(it.id) })
                 }
             }
         }
@@ -458,7 +467,7 @@ private fun TabChip(label: String, count: Int, selected: Boolean, onClick: () ->
 
 /** Everyone who has joined this phone's room, newest first. Tap one for their page. */
 @Composable
-private fun PeopleList(contacts: List<PhoneHost.Contact>, items: List<Item>, modifier: Modifier, onOpen: (PhoneHost.Contact) -> Unit, onForget: (PhoneHost.Contact) -> Unit) {
+private fun PeopleList(contacts: List<PhoneHost.Contact>, items: List<Item>, modifier: Modifier, onOpen: (PhoneHost.Contact) -> Unit, onRemove: (PhoneHost.Contact) -> Unit) {
     val tone = LocalTone.current
     if (contacts.isEmpty()) {
         Column(modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -469,7 +478,7 @@ private fun PeopleList(contacts: List<PhoneHost.Contact>, items: List<Item>, mod
         }
         return
     }
-    var forgetting by remember { mutableStateOf<PhoneHost.Contact?>(null) }
+    var removing by remember { mutableStateOf<PhoneHost.Contact?>(null) }
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(contacts, key = { it.id }) { c ->
             val theirs = items.filter { it.from == c.id }
@@ -494,18 +503,18 @@ private fun PeopleList(contacts: List<PhoneHost.Contact>, items: List<Item>, mod
                         color = tone.muted, fontSize = ts(12f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (!c.online) Text("FORGET", fontSize = ts(10.5f), letterSpacing = 1.sp, color = tone.muted,
-                    modifier = Modifier.clickableNoRipple { forgetting = c }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp))
+                Text("REMOVE", fontSize = ts(10.5f), letterSpacing = 1.sp, color = tone.muted,
+                    modifier = Modifier.clickableNoRipple { removing = c }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp))
             }
         }
     }
-    forgetting?.let { c ->
+    removing?.let { c ->
         com.pankqx.tonefer.ui.components.ConfirmDialog(
-            title = "Forget ${c.name}?",
-            text = "They come off this list. Their messages and saved files stay.",
-            confirm = "Forget",
-            onConfirm = { forgetting = null; onForget(c) },
-            onDismiss = { forgetting = null },
+            title = "Remove ${c.name}?",
+            text = "Their phone is disconnected and needs a new code to come back. What they sent stays on this phone. Nobody else is affected.",
+            confirm = "Remove",
+            onConfirm = { removing = null; onRemove(c) },
+            onDismiss = { removing = null },
         )
     }
 }
@@ -569,7 +578,7 @@ private fun Intro(error: String?, onStart: () -> Unit, onHotspot: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Text(
                 "This phone shows a code. Other phones (iPhone or Android) scan it with the camera and open Tonefer in the browser. " +
-                    "Everyone in the room sees what's sent to everyone; tap a name to send privately. Encrypted, no internet.",
+                    "What you send to everyone reaches the phones that are here, never someone who joins later. Tap a name to send privately. Encrypted, no internet.",
                 color = tone.muted,
             )
             Spacer(Modifier.height(16.dp))
@@ -587,7 +596,7 @@ private fun Intro(error: String?, onStart: () -> Unit, onHotspot: () -> Unit) {
                 Text(it, color = tone.danger, fontSize = ts(12.5f))
             }
             Spacer(Modifier.height(12.dp))
-            Text("Already on the same Wi‑Fi? That works too, no hotspot needed. The code stays the same next time, so phones reconnect by themselves.",
+            Text("Already on the same Wi‑Fi? That works too, no hotspot needed. A code lets one phone in, then the next code appears. Phones that joined before reconnect by themselves.",
                 color = tone.muted, fontSize = ts(12f))
         }
     }
@@ -645,7 +654,7 @@ private fun CodePanel(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Text("The key is inside the code only. Anyone who scans it joins, so show it only to people you trust. For anyone else, use a guest code.",
+                Text("This code lets one phone in. After it is scanned, a new one appears for the next phone. Everyone starts with an empty chat.",
                     color = tone.muted, fontSize = ts(11.5f))
             }
         }
@@ -710,14 +719,14 @@ private fun GuestCodes(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HostSlip(app: ToneferApp, item: Item, people: List<PhoneHost.Person>, onDelete: () -> Unit, onOpen: (Item) -> Unit) {
+private fun HostSlip(app: ToneferApp, item: Item, contacts: List<PhoneHost.Contact>, onDelete: () -> Unit, onOpen: (Item) -> Unit) {
     val tone = LocalTone.current
     val context = LocalContext.current
     val mine = item.from == "host" || (item.from == null && !item.fromPhone)
     val file = remember(item.id) { app.host.fileFor(item) }
     val time = remember(item.ts) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.ts)) }
     val who = if (mine) "You" else item.by ?: "Phone"
-    val toName = item.to?.let { to -> if (to == "host") "you" else people.firstOrNull { it.id == to }?.name ?: "one phone" }
+    val toName = item.to?.let { to -> if (to == "host") "you" else contacts.firstOrNull { it.id == to }?.name ?: "one phone" }
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
             Modifier.widthIn(max = 310.dp)

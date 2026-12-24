@@ -25,7 +25,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
-import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -35,9 +34,10 @@ import java.util.zip.ZipOutputStream
  * here and swap notes, photos, files and folders over this phone's hotspot. Same encryption as
  * with the laptop: the key travels only inside the QR code.
  *
- * Many phones can join the room. Each picks a name; anyone can send to everyone or privately to
- * one person. A guest code gives one person a private chat with this phone only. The room code
- * and the history are kept, so phones reconnect by themselves next time.
+ * Many phones can join the room. Each has its own key: a code works for one phone, then the next
+ * one appears. Anyone can send to everyone who is here, or privately to one person; a phone that
+ * joins later never sees what was sent before. A guest code gives one person a private chat with
+ * this phone only. Phones that joined before reconnect by themselves next time.
  */
 class PhoneHost(private val app: ToneferApp) {
 
@@ -138,12 +138,10 @@ class PhoneHost(private val app: ToneferApp) {
         // Phone to phone used to keep its files in the cache; nothing there is worth keeping.
         File(app.cacheDir, "p2p").deleteRecursively()
         val s = app.settings.current
-        val roomKey = s.roomKey.takeIf { it.isNotEmpty() }?.let { runCatching { Base64.getUrlDecoder().decode(it) }.getOrNull() }
-        val c = HostCore(dir, { path -> app.assets.open("web/$path").use { it.readBytes() } }, Listener(), name(s), roomKey) { ref -> resolve(ref) }
+        val c = HostCore(dir, { path -> app.assets.open("web/$path").use { it.readBytes() } }, Listener(), name(s)) { ref -> resolve(ref) }
         c.setKeepHistory(s.keepHistory)
         c.setGuestsMayDelete(s.guestsDelete)
         c.setByPerson(s.byPerson)
-        if (roomKey == null) app.scope.launch { app.settings.update { it.copy(roomKey = c.keyB64Url()) } }
         core = c
         synchronized(received) { received.clear(); c.items().forEach { it.file?.let { f -> received[it.id] = f } } }
         _items.value = c.items().map(::toItem)
@@ -184,12 +182,9 @@ class PhoneHost(private val app: ToneferApp) {
         HostService.stop(app)
     }
 
-    /** A fresh room code: every phone in the room is disconnected and must scan again. */
-    fun newCode() {
-        val c = open()
-        c.newKey()
-        app.scope.launch { app.settings.update { it.copy(roomKey = c.keyB64Url()) } }
-        _state.update { it.copy(key = c.keyB64Url()) }
+    /** Disconnects every phone in the room. Each needs a new code to come back. */
+    fun disconnectAll() {
+        app.scope.launch(Dispatchers.IO) { open().removeAll(); refreshContacts() }
     }
 
     // ---- guest codes ----
@@ -211,9 +206,9 @@ class PhoneHost(private val app: ToneferApp) {
         _contacts.value = c.contacts().map { Contact(it.id, it.name, it.session, it.last, it.id in online) }
     }
 
-    fun forget(id: String) {
-        core?.forget(id)
-        refreshContacts()
+    /** Disconnects one phone for good and takes it off the list. What it sent stays here. */
+    fun remove(id: String) {
+        app.scope.launch(Dispatchers.IO) { core?.forget(id); refreshContacts() }
     }
 
     /** Files already copied into Phone to phone's folder (from Share → Tonefer). */
@@ -386,6 +381,11 @@ class PhoneHost(private val app: ToneferApp) {
         }
 
         override fun onDeleted(id: String) = _items.update { list -> list.filterNot { it.id == id } }
+
+        override fun onCode() {
+            val c = core ?: return
+            _state.update { it.copy(key = c.keyB64Url()) }
+        }
 
         override fun onGuests(connected: Int) {
             _state.update { it.copy(guests = connected) }

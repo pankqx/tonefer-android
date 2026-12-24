@@ -60,8 +60,6 @@ data class AppSettings(
     val background: Boolean = true,
     /** The name other phones and the laptop see. Blank = this phone's model name. */
     val myName: String = "",
-    /** Phone to phone: the room key, kept so phones that scanned once reconnect by themselves. */
-    val roomKey: String = "",
     val keepHistory: Boolean = true,
     val keepFor: KeepFor = KeepFor.FOREVER,
     val guestsDelete: Boolean = true,
@@ -99,7 +97,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val vibrate = booleanPreferencesKey("vibrate")
         val background = booleanPreferencesKey("background")
         val myName = stringPreferencesKey("my_name")
-        val roomKey = stringPreferencesKey("room_key")
+        val roomKey = stringPreferencesKey("room_key")   // up to 2.0.0 all phones in the room shared this
         val keepHistory = booleanPreferencesKey("keep_history")
         val keepFor = stringPreferencesKey("keep_for")
         val guestsDelete = booleanPreferencesKey("guests_delete")
@@ -138,7 +136,6 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             vibrate = p[K.vibrate] ?: d.vibrate,
             background = p[K.background] ?: d.background,
             myName = p[K.myName] ?: d.myName,
-            roomKey = p[K.roomKey] ?: d.roomKey,
             keepHistory = p[K.keepHistory] ?: d.keepHistory,
             keepFor = p.enum(K.keepFor, d.keepFor),
             guestsDelete = p[K.guestsDelete] ?: d.guestsDelete,
@@ -179,7 +176,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             p[K.vibrate] = s.vibrate
             p[K.background] = s.background
             p[K.myName] = s.myName
-            p[K.roomKey] = s.roomKey
+            p.remove(K.roomKey)
             p[K.keepHistory] = s.keepHistory
             p[K.keepFor] = s.keepFor.name
             p[K.guestsDelete] = s.guestsDelete
