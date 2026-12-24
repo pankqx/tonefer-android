@@ -75,6 +75,25 @@ object Media {
         } catch (_: Exception) { null }
     }
 
+    /** The first page of a PDF, small. Null when it is locked or damaged. */
+    fun pdfPage(context: Context, item: FileItem, width: Int = 300): Bitmap? {
+        cache.get(item.id)?.let { return it }
+        return try {
+            context.contentResolver.openFileDescriptor(item.uri, "r")?.use { fd ->
+                android.graphics.pdf.PdfRenderer(fd).use { pdf ->
+                    pdf.openPage(0).use { page ->
+                        val height = (width.toLong() * page.height / page.width.coerceAtLeast(1)).toInt().coerceIn(width / 2, width * 2)
+                        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                            it.eraseColor(android.graphics.Color.WHITE)
+                            page.render(it, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            cache.put(item.id, it)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) { null } catch (_: LinkageError) { null }
+    }
+
     fun forget(id: Long) { cache.remove(id) }
 
     fun duration(ms: Long): String {
@@ -83,7 +102,34 @@ object Media {
     }
 }
 
-/** A document, archive, song or other non-media file (Gallery → Files). */
+/** What kind of file it is. The same groups as in the laptop's Gallery. */
+enum class FileKind(val label: String, ext: String) {
+    PHOTO("Photos", ""),
+    VIDEO("Videos", ""),
+    PDF("PDFs", "pdf"),
+    DOC("Documents", "doc docx docm odt rtf txt md pages xls xlsx xlsm ods csv tsv numbers ppt pptx pps ppsx odp epub mobi azw3 tex djvu ics vcf html htm"),
+    MUSIC("Music", "mp3 wav m4a flac ogg oga opus aac wma amr mid midi aiff"),
+    ZIP("Zips", "zip rar 7z tar gz tgz bz2 xz zst iso"),
+    APP("Apps", "apk apks xapk aab exe msi deb"),
+    OTHER("Other", "");
+
+    val extensions = ext.split(' ').filter { it.isNotEmpty() }.toSet()
+
+    companion object {
+        private val byExt = entries.flatMap { k -> k.extensions.map { it to k } }.toMap()
+
+        fun of(name: String, mime: String): FileKind = byExt[name.substringAfterLast('.', "").lowercase()] ?: when {
+            mime == "application/pdf" -> PDF
+            mime.startsWith("image/") -> PHOTO
+            mime.startsWith("video/") -> VIDEO
+            mime.startsWith("audio/") -> MUSIC
+            mime.startsWith("text/") -> DOC
+            else -> OTHER
+        }
+    }
+}
+
+/** Any file on the phone that isn't in the photo and video list (Gallery → PDFs, Documents, …). */
 data class FileItem(
     val id: Long,
     val uri: Uri,
@@ -92,28 +138,34 @@ data class FileItem(
     val size: Long,
     val folder: String,
     val mime: String,
+    val kind: FileKind = FileKind.of(name, mime),
 )
 
 object FilesIndex {
-    private val EXT = setOf(
-        "pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp",
-        "zip", "rar", "7z", "tar", "gz", "apk", "epub", "mp3", "wav", "m4a", "flac", "ogg", "opus", "aac",
-        "json", "xml", "html", "py", "js", "java", "kt", "c", "cpp", "psd", "tex",
-    )
+    /** A fixed list for screenshots and tests. */
+    @androidx.annotation.VisibleForTesting var preview: List<FileItem>? = null
 
     /** True when Tonefer may list every file (Android's "All files access", or the old storage permission). */
     fun allowed(context: Context): Boolean =
-        if (android.os.Build.VERSION.SDK_INT >= 30) try { android.os.Environment.isExternalStorageManager() } catch (_: RuntimeException) { false }   // no shared storage right now
+        if (preview != null) true
+        else if (android.os.Build.VERSION.SDK_INT >= 30) try { android.os.Environment.isExternalStorageManager() } catch (_: RuntimeException) { false }   // no shared storage right now
         else context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Every file on the phone and its SD card, newest first. Android keeps this list itself, so it
+     * is quick even with tens of thousands of files. Hidden folders and other apps' private folders
+     * are left out (Android doesn't let any app read those).
+     */
+    @Suppress("DEPRECATION")   // DATA is only read to tell a folder from a file without an ending
     fun load(context: Context): List<FileItem> {
+        preview?.let { return it }
         val out = ArrayList<FileItem>()
         val base = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val cols = arrayOf(
             MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME,
             MediaStore.Files.FileColumns.DATE_MODIFIED, MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.MIME_TYPE,
-            MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.Files.FileColumns.DATA,
         )
         val where = "${MediaStore.Files.FileColumns.MEDIA_TYPE} NOT IN (" +
             "${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}) AND " +
@@ -122,15 +174,17 @@ object FilesIndex {
             context.contentResolver.query(base, cols, where, null, null)?.use { c ->
                 while (c.moveToNext()) {
                     val name = c.getString(1) ?: continue
-                    val ext = name.substringAfterLast('.', "").lowercase()
-                    if (ext !in EXT) continue
+                    val folder = (c.getString(4) ?: "").trimEnd('/')
+                    if (name.startsWith('.') || folder.startsWith('.') || "/." in folder) continue
+                    val mime = c.getString(5)
+                    if (mime == null && c.getString(6)?.let { java.io.File(it).isDirectory } == true) continue
                     val id = c.getLong(0)
                     out.add(FileItem(
                         id = id, uri = ContentUris.withAppendedId(base, id), name = name,
                         time = (if (c.isNull(2)) 0L else c.getLong(2)) * 1000,
                         size = if (c.isNull(3)) 0L else c.getLong(3),
-                        folder = (c.getString(4) ?: "").trimEnd('/'),
-                        mime = c.getString(5) ?: "application/octet-stream",
+                        folder = folder,
+                        mime = mime ?: "application/octet-stream",
                     ))
                 }
             }

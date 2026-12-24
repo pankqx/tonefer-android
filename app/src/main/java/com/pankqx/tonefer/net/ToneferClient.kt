@@ -210,9 +210,25 @@ class ToneferClient(
         }
     }
 
+    /** Why the laptop turned this phone away: "used" when another phone had already used the code. */
+    @Volatile var refusal = ""
+        private set
+
+    /** The old key's token, shown once with a new code. It proves this is the same phone, so its chat carries on. */
+    @Volatile private var proof: String? = null
+
+    /** Connects with a code that was just scanned or pasted. */
+    suspend fun pairWith(p: Pairing) {
+        proof = settings.current.pairing?.token
+        refusal = ""
+        settings.update { it.copy(pairing = p) }
+        reconnect()
+    }
+
     /** Opens the WebSocket and suspends until it closes. Returns the close code. */
     private suspend fun runSocket(p: Pairing): Int = suspendCancellableCoroutine { cont ->
-        val req = Request.Builder().url("ws://${p.host}:${p.port}/ws?t=${p.token}&d=$device").build()
+        val proof = proof?.takeIf { it != p.token }?.let { "&prev=$it" }.orEmpty()
+        val req = Request.Builder().url("ws://${p.host}:${p.port}/ws?t=${p.token}&d=$device$proof").build()
         val ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 webSocket.send(Box.sealJson(p.key, JSONObject().put("type", "me").put("device", device).put("name", myName())))
@@ -224,6 +240,7 @@ class ToneferClient(
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                if (code == 4001) refusal = reason
                 webSocket.close(code, null)
                 if (cont.isActive) cont.resume(code)
             }
@@ -250,6 +267,8 @@ class ToneferClient(
                 features = buildSet { if (f != null) for (i in 0 until f.length()) add(f.getString(i)) }
                 val laptop = msg.optString("host", "Laptop")
                 awaySince = 0L
+                proof = null
+                refusal = ""
                 _conn.value = Conn.Online(p.host, laptop)
                 if (_queued.value > 0) scope.launch(Dispatchers.IO) { flushQueue() }
                 if (laptop != p.laptop) scope.launch {

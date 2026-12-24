@@ -164,8 +164,7 @@ fun HomeScreen(app: ToneferApp, onSettings: () -> Unit, onHelp: () -> Unit, onAb
             Toast.makeText(context, "That isn't a Tonefer pairing code", Toast.LENGTH_SHORT).show()
         } else {
             scope.launch {
-                app.settings.update { it.copy(pairing = p) }
-                app.client.reconnect()
+                app.client.pairWith(p)
                 Toast.makeText(context, "Paired. Connecting…", Toast.LENGTH_SHORT).show()
             }
         }

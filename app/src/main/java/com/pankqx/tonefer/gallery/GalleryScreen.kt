@@ -14,7 +14,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import com.pankqx.tonefer.ui.screens.MenuRow
+import com.pankqx.tonefer.ui.screens.RetroMenu
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -97,7 +105,16 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private enum class Show(val label: String) { ALL("All"), PHOTOS("Photos"), VIDEOS("Videos"), FILES("Files") }
+/** The tabs. Photos and videos come from the media list; the rest need "All files access". */
+private enum class Show(val label: String, val kind: FileKind? = null) {
+    MEDIA("Photos & videos"), PHOTOS("Photos", FileKind.PHOTO), VIDEOS("Videos", FileKind.VIDEO), PDFS("PDFs", FileKind.PDF),
+    DOCS("Documents", FileKind.DOC), MUSIC("Music", FileKind.MUSIC), ZIPS("Zips", FileKind.ZIP), APPS("Apps", FileKind.APP),
+    OTHER("Other", FileKind.OTHER), ALL("Everything");
+
+    val media get() = this == MEDIA || this == PHOTOS || this == VIDEOS
+}
+
+private enum class Order(val label: String) { NEW("Newest"), OLD("Oldest"), SIZE("Largest"), NAME("By name") }
 
 private fun mediaPermissions(): Array<String> =
     if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
@@ -120,7 +137,8 @@ private fun dayLabel(t: Long): String {
 }
 
 /** Day headers between items: a String for a header, an Int index for an item. */
-private fun <T> withDays(list: List<T>, time: (T) -> Long): List<Any> {
+private fun <T> withDays(list: List<T>, on: Boolean = true, time: (T) -> Long): List<Any> {
+    if (!on) return list.indices.toList()
     val out = ArrayList<Any>(list.size + 64)
     var last = -1
     list.forEachIndexed { i, it ->
@@ -131,7 +149,7 @@ private fun <T> withDays(list: List<T>, time: (T) -> Long): List<Any> {
     return out
 }
 
-/** The phone's photos, videos and files, newest first, with a reels-style viewer. Everything stays on the phone. */
+/** Everything on the phone, one tab per kind of file, with a reels-style viewer for photos and videos. Nothing leaves the phone. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Unit) {
@@ -158,19 +176,49 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
     LaunchedEffect(granted, reload) { if (granted) all = withContext(Dispatchers.IO) { Media.load(context) } }
     var files by remember { mutableStateOf<List<FileItem>?>(null) }
 
-    var show by rememberSaveable { mutableStateOf(Show.ALL) }
-    LaunchedEffect(show, filesAllowed, reload) {
-        if (show == Show.FILES && filesAllowed) files = withContext(Dispatchers.IO) { FilesIndex.load(context) }
+    var show by rememberSaveable { mutableStateOf(Show.MEDIA) }
+    var order by rememberSaveable { mutableStateOf(Order.NEW) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var orderMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(filesAllowed, reload) { if (filesAllowed) files = withContext(Dispatchers.IO) { FilesIndex.load(context) } }
+    val words = remember(query) { query.trim().lowercase().split(' ').filter { it.isNotEmpty() } }
+    fun matches(name: String, folder: String) = words.all { it in name.lowercase() || it in folder.lowercase() }
+    fun <T> arrange(list: List<T>, time: (T) -> Long, size: (T) -> Long, name: (T) -> String): List<T> = when (order) {
+        Order.NEW -> list
+        Order.OLD -> list.sortedBy(time)
+        Order.SIZE -> list.sortedByDescending(size)
+        Order.NAME -> list.sortedBy { name(it).lowercase() }
     }
-    val items = remember(all, show) {
-        when (show) {
-            Show.ALL -> all.orEmpty()
-            Show.PHOTOS -> all.orEmpty().filter { !it.video }
-            Show.VIDEOS -> all.orEmpty().filter { it.video }
-            Show.FILES -> emptyList()
+    val items = remember(all, show, words, order) {
+        if (!show.media) emptyList()
+        else arrange(all.orEmpty().filter { (show == Show.MEDIA || it.video == (show == Show.VIDEOS)) && matches(it.name, it.folder) }, { it.time }, { it.size }, { it.name })
+    }
+    // "Everything" also lists the photos and videos, as rows.
+    val rowsShown = remember(files, all, show, words, order) {
+        if (show.media || (files == null && filesAllowed)) null else {
+            val own = files.orEmpty()
+            val list = if (show != Show.ALL) own.filter { it.kind == show.kind }
+            else (own + all.orEmpty().map { FileItem(it.id, it.uri, it.name, it.time, it.size, it.folder, if (it.video) "video/*" else "image/*", if (it.video) FileKind.VIDEO else FileKind.PHOTO) }).sortedByDescending { it.time }
+            arrange(list.filter { matches(it.name, it.folder) }, { it.time }, { it.size }, { it.name })
+        }
+    }
+    val counts = remember(files, all) {
+        val m = all.orEmpty()
+        val videos = m.count { it.video }
+        val by = files.orEmpty().groupingBy { it.kind }.eachCount()
+        Show.entries.associateWith { s ->
+            when (s) {
+                Show.MEDIA -> m.size
+                Show.PHOTOS -> m.size - videos
+                Show.VIDEOS -> videos
+                Show.ALL -> m.size + files.orEmpty().size
+                else -> by[s.kind] ?: 0
+            }
         }
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
+    var viewingOne by remember { mutableStateOf<MediaItem?>(null) }     // a photo opened from "Everything"
     var picked by remember { mutableStateOf(setOf<Long>()) }
 
     // ---- delete: Android asks for confirmation; on Android 11+ items go to the system trash ----
@@ -215,6 +263,7 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
     /** Who gets it is chosen next, on the list of people. */
     fun send(uris: List<Uri>) { if (uris.isNotEmpty()) onSend(uris) }
     fun open(f: FileItem) {
+        if (f.kind == FileKind.PHOTO || f.kind == FileKind.VIDEO) all.orEmpty().firstOrNull { it.id == f.id }?.let { viewingOne = it; return }
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(f.uri, f.mime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -227,7 +276,9 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
         when {
             confirmPermanent.isNotEmpty() -> confirmPermanent = emptyList()
             viewing != null -> viewing = null
+            viewingOne != null -> viewingOne = null
             picked.isNotEmpty() -> picked = emptySet()
+            searching -> { searching = false; query = "" }
             else -> onBack()
         }
     }
@@ -239,14 +290,33 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
                 Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("‹", fontSize = ts(26f), modifier = Modifier.combinedClickable(onClick = onBack).padding(end = 14.dp))
                     Text(if (picked.isEmpty()) "Gallery" else "${picked.size} selected", fontWeight = FontWeight.SemiBold, fontSize = ts(17f), modifier = Modifier.weight(1f))
-                    if (picked.isEmpty()) Text("${if (show == Show.FILES) files.orEmpty().size else items.size}", color = tone.muted, fontSize = ts(12.5f))
-                    else Text("Cancel", color = tone.accent, fontSize = ts(13f), modifier = Modifier.combinedClickable(onClick = { picked = emptySet() }))
+                    if (picked.isEmpty()) {
+                        Text(if (searching) "Close search" else "Search", color = tone.accent, fontSize = ts(13f), modifier = Modifier.combinedClickable(onClick = { searching = !searching; if (!searching) query = "" }).padding(8.dp))
+                        Box {
+                            Text(order.label + " ▾", color = tone.accent, fontSize = ts(13f), modifier = Modifier.combinedClickable(onClick = { orderMenu = true }).padding(8.dp))
+                            RetroMenu(orderMenu, onDismiss = { orderMenu = false }) { Order.entries.forEach { o -> MenuRow(o.label) { orderMenu = false; order = o } } }
+                        }
+                    } else {
+                        val ids = rowsShown?.map { it.id } ?: items.map { it.id }
+                        val every = ids.isNotEmpty() && picked.containsAll(ids)
+                        Text(if (every) "Select none" else "Select all (${ids.size})", color = tone.accent, fontSize = ts(13f), modifier = Modifier.combinedClickable(onClick = { picked = if (every) emptySet() else ids.toSet() }).padding(8.dp))
+                        Text("Cancel", color = tone.muted, fontSize = ts(13f), modifier = Modifier.combinedClickable(onClick = { picked = emptySet() }).padding(8.dp))
+                    }
                 }
-                Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Show.values().forEach { s ->
+                AnimatedVisibility(searching) {
+                    BasicTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        textStyle = TextStyle(fontFamily = tone.family, fontSize = ts(14f), color = tone.ink), cursorBrush = SolidColor(tone.accent),
+                        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp).border(1.dp, tone.line).padding(horizontal = 12.dp, vertical = 11.dp),
+                        decorationBox = { inner -> if (query.isEmpty()) Text("Name or folder", color = tone.muted, fontSize = ts(14f)); inner() },
+                    )
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Show.entries.forEach { s ->
                         val on = s == show
+                        val n = counts[s] ?: 0
                         Text(
-                            s.label, fontSize = ts(12.5f), color = if (on) tone.paper else tone.ink,
+                            s.label + if (n > 0) "  $n" else "", fontSize = ts(12.5f), color = if (on) tone.paper else tone.ink,
                             modifier = Modifier.background(if (on) tone.ink else tone.soft).combinedClickable(onClick = { show = s; picked = emptySet() })
                                 .padding(horizontal = 13.dp, vertical = 7.dp),
                         )
@@ -255,9 +325,9 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
             }
 
             when {
-                show == Show.FILES && !filesAllowed -> Empty(
+                !show.media && !filesAllowed -> Empty(
                     "Allow access to your files",
-                    "To list documents, archives, music and APKs, Android needs \"All files access\" for Tonefer. Nothing leaves the phone unless you send it.",
+                    "To list PDFs, documents, music, zips and everything else, Android needs \"All files access\" for Tonefer. Turn it on once and come back. Nothing leaves the phone unless you send it.",
                     "Open settings",
                 ) {
                     if (Build.VERSION.SDK_INT >= 30) {
@@ -267,13 +337,15 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
                         }
                     } else ask.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
                 }
-                show == Show.FILES -> FileList(files, picked, onToggle = { id -> picked = if (id in picked) picked - id else picked + id }, onOpen = ::open)
+                show == Show.PDFS && !rowsShown.isNullOrEmpty() -> PdfGrid(rowsShown, order == Order.NEW || order == Order.OLD, picked, onToggle = { id -> picked = if (id in picked) picked - id else picked + id }, onOpen = ::open)
+                !show.media -> FileList(rowsShown, order == Order.NEW || order == Order.OLD, words.isNotEmpty(), picked, onToggle = { id -> picked = if (id in picked) picked - id else picked + id }, onOpen = ::open)
                 !granted -> Empty("Allow access to see your photos",
                     "Tonefer only shows them here. Nothing is uploaded anywhere.", "Allow") { ask.launch(mediaPermissions()) }
                 all == null -> Empty("Loading…", "", null) {}
+                items.isEmpty() && words.isNotEmpty() -> Empty("Nothing found", "No name or folder matches your search.", null) {}
                 items.isEmpty() -> Empty("Nothing here yet", "Photos and videos on this phone appear here, newest first.", null) {}
                 else -> {
-                    val rows = remember(items) { withDays(items) { it.time } }
+                    val rows = remember(items) { withDays(items, order == Order.NEW || order == Order.OLD) { it.time } }
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(104.dp), modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 12.dp),
@@ -312,7 +384,7 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
                 Modifier.fillMaxWidth().background(tone.paper).navigationBarsPadding().padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val chosen: List<Pair<Long, Uri>> = if (show == Show.FILES) files.orEmpty().filter { it.id in picked }.map { it.id to it.uri }
+                val chosen: List<Pair<Long, Uri>> = if (rowsShown != null) rowsShown.filter { it.id in picked }.map { it.id to it.uri }
                 else items.filter { it.id in picked }.map { it.id to it.uri }
                 RetroButton("Send", onClick = { send(chosen.map { it.second }); picked = emptySet() }, modifier = Modifier.weight(1f), primary = true)
                 RetroButton("Delete", onClick = { delete(chosen) }, modifier = Modifier.weight(1f), danger = true)
@@ -325,6 +397,11 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
                 items = items, start = start.coerceIn(0, items.size - 1),
                 onClose = { viewing = null }, onSend = { send(listOf(it.uri)) }, onDelete = { delete(listOf(it.id to it.uri)) },
             )
+        }
+
+        viewingOne?.let { one ->
+            if (all.orEmpty().none { it.id == one.id }) viewingOne = null
+            else Reels(listOf(one), 0, onClose = { viewingOne = null }, onSend = { send(listOf(it.uri)) }, onDelete = { delete(listOf(it.id to it.uri)) })
         }
 
         if (confirmPermanent.isNotEmpty()) Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
@@ -360,13 +437,47 @@ private fun Check(modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileList(files: List<FileItem>?, picked: Set<Long>, onToggle: (Long) -> Unit, onOpen: (FileItem) -> Unit) {
+private fun PdfGrid(files: List<FileItem>, days: Boolean, picked: Set<Long>, onToggle: (Long) -> Unit, onOpen: (FileItem) -> Unit) {
+    val tone = LocalTone.current
+    val context = LocalContext.current
+    val rows = remember(files, days) { withDays(files, days) { it.time } }
+    LazyVerticalGrid(GridCells.Adaptive(140.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(rows.size, key = { i -> rows[i].let { r -> if (r is Int) files[r].id else "h$i" } },
+            span = { i -> if (rows[i] is String) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+            contentType = { i -> if (rows[i] is String) 0 else 1 }) { i ->
+            val r = rows[i]
+            if (r is String) Label(r, Modifier.padding(start = 4.dp, top = 12.dp))
+            else {
+                val f = files[r as Int]
+                val sel = f.id in picked
+                val page by produceState(Media.cached(f.id), f.id) { if (value == null) value = withContext(Dispatchers.IO) { Media.pdfPage(context, f) } }
+                Column(Modifier.background(tone.paper).border(if (sel) 2.dp else 1.dp, if (sel) tone.accent else tone.line)
+                    .combinedClickable(onClick = { if (picked.isEmpty()) onOpen(f) else onToggle(f.id) }, onLongClick = { onToggle(f.id) })) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(.95f).background(tone.soft).clipToBounds(), contentAlignment = Alignment.Center) {
+                        val p = page
+                        if (p != null) Image(p.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                        else Text("PDF", color = tone.muted, fontSize = ts(13f))
+                        if (sel) Check(Modifier.align(Alignment.TopStart).padding(6.dp))
+                    }
+                    Text(f.name, fontSize = ts(12f), lineHeight = ts(16f), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 9.dp, end = 9.dp, top = 7.dp))
+                    Text(Files.humanSize(f.size), color = tone.muted, fontSize = ts(11f), modifier = Modifier.padding(start = 9.dp, end = 9.dp, bottom = 8.dp))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileList(files: List<FileItem>?, days: Boolean, searched: Boolean, picked: Set<Long>, onToggle: (Long) -> Unit, onOpen: (FileItem) -> Unit) {
     val tone = LocalTone.current
     when {
         files == null -> Empty("Loading…", "", null) {}
-        files.isEmpty() -> Empty("No files found", "Documents, archives, music and APKs on this phone appear here.", null) {}
+        files.isEmpty() && searched -> Empty("Nothing found", "No name or folder matches your search.", null) {}
+        files.isEmpty() -> Empty("None on this phone", "Files of this kind appear here, from the phone and its SD card.", null) {}
         else -> {
-            val rows = remember(files) { withDays(files) { it.time } }
+            val rows = remember(files, days) { withDays(files, days) { it.time } }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
                 items(rows.size, key = { i -> rows[i].let { r -> if (r is Int) files[r].id else "h$i" } }) { i ->
                     val r = rows[i]

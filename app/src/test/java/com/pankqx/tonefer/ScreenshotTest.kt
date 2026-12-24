@@ -221,5 +221,23 @@ class ScreenshotTest {
 
     @Test fun pickName() = shot("26-name") { com.pankqx.tonefer.nearby.NameScreen(app) }
 
+    @Test fun galleryFiles() {
+        fun f(id: Long, name: String, folder: String, size: Long, mime: String = "") =
+            com.pankqx.tonefer.gallery.FileItem(id, android.net.Uri.parse("content://media/$id"), name, 1_766_500_000_000 - id * 40_000_000, size, folder, mime)
+        com.pankqx.tonefer.gallery.FilesIndex.preview = listOf(
+            f(1, "Discrete Maths notes.pdf", "Documents/College", 2_400_000), f(2, "Boarding pass.pdf", "Download", 180_000), f(3, "Resume.docx", "Documents", 64_000),
+            f(4, "Trip budget.xlsx", "Download", 41_000), f(5, "Kesariya.mp3", "Music", 8_300_000), f(6, "Goa photos.zip", "Download/Tonefer", 214_000_000),
+            f(7, "app-release.apk", "Download", 22_000_000), f(8, "recording", "Recordings", 1_200_000, "application/octet-stream"))
+        try {
+            org.robolectric.Shadows.shadowOf(context.applicationContext as android.app.Application).grantPermissions(android.Manifest.permission.READ_MEDIA_IMAGES)
+            compose.setContent { ToneferTheme(app.settings.current) { com.pankqx.tonefer.gallery.GalleryScreen(app, {}) {} } }
+            compose.waitUntil(8000) { compose.onAllNodes(androidx.compose.ui.test.hasText("PDFs  2")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(androidx.compose.ui.test.hasText("PDFs  2")).performClick(); compose.waitForIdle()
+            compose.onRoot().captureRoboImage("screenshots/28-gallery-pdfs.png")
+            compose.onNode(androidx.compose.ui.test.hasText("Everything  8")).performScrollTo().performClick(); compose.waitForIdle()
+            compose.onRoot().captureRoboImage("screenshots/29-gallery-everything.png")
+        } finally { com.pankqx.tonefer.gallery.FilesIndex.preview = null }
+    }
+
     @Test fun sendContacts() { shot("27-send") { com.pankqx.tonefer.nearby.SendScreen(app, "Asha", {}) { _, _ -> } } }
 }

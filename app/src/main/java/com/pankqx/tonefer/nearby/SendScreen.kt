@@ -67,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.pankqx.tonefer.R
 import com.pankqx.tonefer.ToneferApp
+import com.pankqx.tonefer.gallery.FileKind
 import com.pankqx.tonefer.gallery.FilesIndex
 import com.pankqx.tonefer.gallery.Media
 import com.pankqx.tonefer.gallery.MediaItem
@@ -287,9 +288,9 @@ private fun FilesTab(app: ToneferApp, picked: Map<String, Pick>, set: (List<Pick
         onDispose { lifecycle.removeObserver(o) }
     }
     val allowed = remember(tick) { FilesIndex.allowed(context) }
-    val found by produceState<List<Pick>>(emptyList(), allowed) {
+    val found by produceState<List<Pair<FileKind, Pick>>>(emptyList(), allowed) {
         if (allowed) value = withContext(Dispatchers.IO) {
-            FilesIndex.load(context).map { f -> Pick("f:${f.id}", f.name, f.mime, f.size, uri = f.uri.toString(), detail = f.folder) { context.applicationContext.contentResolver.openInputStream(f.uri) ?: throw IOException("Gone") } }
+            FilesIndex.load(context).map { f -> f.kind to Pick("f:${f.id}", f.name, f.mime, f.size, uri = f.uri.toString(), detail = f.folder) { context.applicationContext.contentResolver.openInputStream(f.uri) ?: throw IOException("Gone") } }
         }
     }
     val browse = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> set(uris.map { Pick.of(app.client.outgoingFrom(it), it) }, true) }
@@ -301,7 +302,8 @@ private fun FilesTab(app: ToneferApp, picked: Map<String, Pick>, set: (List<Pick
         }
     }
     var query by remember { mutableStateOf("") }
-    val shown = remember(found, query) { found.filter { it.name.contains(query.trim(), true) } }
+    var kind by rememberSaveable { mutableStateOf<FileKind?>(null) }
+    val shown = remember(found, query, kind) { found.filter { (k, p) -> (kind == null || k == kind) && (p.name.contains(query.trim(), true) || p.detail.contains(query.trim(), true)) }.map { it.second } }
     val extra = picked.values.filter { it.key.startsWith("o:") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
         item {
@@ -313,7 +315,7 @@ private fun FilesTab(app: ToneferApp, picked: Map<String, Pick>, set: (List<Pick
         items(extra, key = { it.key }) { p -> PickRow(p.name, p.path.substringBeforeLast('/', "").ifEmpty { Files.humanSize(maxOf(0L, p.size)) }, true, tag(p.name)) { set(listOf(p), false) } }
         if (!allowed) item {
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Want your recent documents listed here too?", color = tone.muted, fontSize = ts(13f), textAlign = TextAlign.Center)
+                Text("Want every PDF, document and other file listed here too?", color = tone.muted, fontSize = ts(13f), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(10.dp))
                 RetroButton("Allow file access", onClick = {
                     val i = if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
@@ -322,8 +324,17 @@ private fun FilesTab(app: ToneferApp, picked: Map<String, Pick>, set: (List<Pick
                 })
             }
         } else if (found.isNotEmpty()) {
+            item("kinds") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (listOf(null) + FileKind.entries.filter { k -> found.any { it.first == k } }).forEach { k ->
+                        val on = k == kind
+                        Text(k?.label ?: "All", fontSize = ts(12f), color = if (on) tone.paper else tone.ink,
+                            modifier = Modifier.background(if (on) tone.ink else tone.soft).clickableNoRipple { kind = k }.padding(horizontal = 11.dp, vertical = 7.dp))
+                    }
+                }
+            }
             item("search") { Search(query, found.size) { query = it } }
-            item("all") { Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Label("Recent files", Modifier.weight(1f)); SelectAll(shown, picked.keys, set) } }
+            item("all") { Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Label("On this phone", Modifier.weight(1f)); SelectAll(shown, picked.keys, set) } }
             items(shown, key = { it.key }) { p ->
                 val on = p.key in picked
                 PickRow(p.name, listOf(p.detail, Files.humanSize(p.size)).filter { it.isNotEmpty() }.joinToString(" · "), on, tag(p.name)) { set(listOf(p), !on) }

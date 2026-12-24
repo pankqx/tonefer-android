@@ -62,8 +62,7 @@ fun PairScreen(app: ToneferApp, unpaired: Boolean = false, onHelp: () -> Unit, o
         }
         error = null
         scope.launch {
-            app.settings.update { it.copy(pairing = p) }
-            app.client.reconnect()
+            app.client.pairWith(p)
         }
     }
 
@@ -85,12 +84,13 @@ fun PairScreen(app: ToneferApp, unpaired: Boolean = false, onHelp: () -> Unit, o
                 DevicesMark(linked = !unpaired)
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    if (unpaired) "This phone was unpaired." else "Hello, phone.",
+                    if (unpaired && app.client.refusal == "used") "That code was already used." else if (unpaired) "This phone was disconnected." else "Hello, phone.",
                     fontSize = ts(24f), fontWeight = FontWeight.SemiBold, lineHeight = ts(30f),
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (unpaired) "The laptop changed its key. Scan the new code to keep transferring."
+                    if (unpaired && app.client.refusal == "used") "Each code connects one phone. Scan the one your laptop shows now."
+                    else if (unpaired) "Every phone now has its own key and its own private chat with the laptop. Scan the code your laptop shows to connect again."
                     else "Pair once with Tonefer on your laptop. After that, notes, photos and files move between them instantly.",
                     color = tone.muted,
                 )
@@ -98,7 +98,7 @@ fun PairScreen(app: ToneferApp, unpaired: Boolean = false, onHelp: () -> Unit, o
                 Steps(
                     "Open Tonefer on your laptop",
                     "Connect: phone hotspot, USB tethering or the same Wi‑Fi. It may already be in your Nearby list: just tap it",
-                    "Or scan the code in the “Pair a phone” window",
+                    "Or scan the code in the “Connect a phone” window",
                 )
                 Spacer(Modifier.height(18.dp))
                 RetroButton(
