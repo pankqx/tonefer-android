@@ -173,7 +173,7 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
 
     var reload by remember { mutableIntStateOf(0) }
     var all by remember { mutableStateOf<List<MediaItem>?>(null) }
-    LaunchedEffect(granted, reload) { if (granted) all = withContext(Dispatchers.IO) { Media.load(context) } }
+    LaunchedEffect(granted, filesAllowed, reload) { if (granted || filesAllowed) all = withContext(Dispatchers.IO) { Media.load(context) } }
     var files by remember { mutableStateOf<List<FileItem>?>(null) }
 
     var show by rememberSaveable { mutableStateOf(Show.MEDIA) }
@@ -339,7 +339,7 @@ fun GalleryScreen(app: ToneferApp, onBack: () -> Unit, onSend: (List<Uri>) -> Un
                 }
                 show == Show.PDFS && !rowsShown.isNullOrEmpty() -> PdfGrid(rowsShown, order == Order.NEW || order == Order.OLD, picked, onToggle = { id -> picked = if (id in picked) picked - id else picked + id }, onOpen = ::open)
                 !show.media -> FileList(rowsShown, order == Order.NEW || order == Order.OLD, words.isNotEmpty(), picked, onToggle = { id -> picked = if (id in picked) picked - id else picked + id }, onOpen = ::open)
-                !granted -> Empty("Allow access to see your photos",
+                !granted && !filesAllowed -> Empty("Allow access to see your photos",
                     "Tonefer only shows them here. Nothing is uploaded anywhere.", "Allow") { ask.launch(mediaPermissions()) }
                 all == null -> Empty("Loading…", "", null) {}
                 items.isEmpty() && words.isNotEmpty() -> Empty("Nothing found", "No name or folder matches your search.", null) {}
