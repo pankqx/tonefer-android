@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.pankqx.tonefer.NearbyAppTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-24T09:18:10" hostname="runnervmee2he" time="2.226">
+  <properties/>
+  <testcase name="someoneConnectsChatsAndGetsFiles" classname="com.pankqx.tonefer.NearbyAppTest" time="2.226"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

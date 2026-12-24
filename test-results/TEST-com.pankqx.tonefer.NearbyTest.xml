@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.pankqx.tonefer.NearbyTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-24T09:18:12" hostname="runnervmee2he" time="58.739">
+  <properties/>
+  <testcase name="photosArriveAndResumeAfterDrops" classname="com.pankqx.tonefer.NearbyTest" time="15.16"/>
+  <testcase name="zipIsTheSameEveryTimeAndOpens" classname="com.pankqx.tonefer.NearbyTest" time="8.376"/>
+  <testcase name="bothSeeTheSameCodeAndCanTalk" classname="com.pankqx.tonefer.NearbyTest" time="9.013"/>
+  <testcase name="namesCannotEscapeOrDisguiseThemselves" classname="com.pankqx.tonefer.NearbyTest" time="8.152"/>
+  <testcase name="strangersCannotSend" classname="com.pankqx.tonefer.NearbyTest" time="0.951"/>
+  <testcase name="askingEachOtherAtOnceStillGivesOneKey" classname="com.pankqx.tonefer.NearbyTest" time="8.913"/>
+  <testcase name="keyAgreementMatchesTheStandard" classname="com.pankqx.tonefer.NearbyTest" time="8.169"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

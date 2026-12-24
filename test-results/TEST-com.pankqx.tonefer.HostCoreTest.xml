@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.pankqx.tonefer.HostCoreTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-24T09:18:07" hostname="runnervmee2he" time="2.822">
+  <properties/>
+  <testcase name="filesFromAPersonGoInTheirFolderAndTheyAreRemembered" classname="com.pankqx.tonefer.HostCoreTest" time="0.141"/>
+  <testcase name="privateNotesReachOnePhoneEvenAfterItLeft" classname="com.pankqx.tonefer.HostCoreTest" time="1.464"/>
+  <testcase name="chunkedUploadArrivesIntact" classname="com.pankqx.tonefer.HostCoreTest" time="0.538"/>
+  <testcase name="aCodeWorksForOnePhone" classname="com.pankqx.tonefer.HostCoreTest" time="0.024"/>
+  <testcase name="servesPageAndChecksToken" classname="com.pankqx.tonefer.HostCoreTest" time="0.027"/>
+  <testcase name="framedDownloadMatches" classname="com.pankqx.tonefer.HostCoreTest" time="0.106"/>
+  <testcase name="removingOnePhoneLeavesTheOthers" classname="com.pankqx.tonefer.HostCoreTest" time="0.039"/>
+  <testcase name="aPhoneKeepsItsChatOnlyWithProof" classname="com.pankqx.tonefer.HostCoreTest" time="0.02"/>
+  <testcase name="filesAreSortedIntoKinds" classname="com.pankqx.tonefer.HostCoreTest" time="0.014"/>
+  <testcase name="historyAndKeysSurviveARestart" classname="com.pankqx.tonefer.HostCoreTest" time="0.024"/>
+  <testcase name="aNewPhoneNeverSeesWhatWasSentBefore" classname="com.pankqx.tonefer.HostCoreTest" time="0.423"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
